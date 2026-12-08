@@ -16,6 +16,7 @@ import Settings from '@mui/icons-material/Settings';
 import Logout from '@mui/icons-material/Logout';
 import Menu from '@mui/icons-material/Menu';
 import Add from '@mui/icons-material/Add';
+import Check from '@mui/icons-material/Check';
 import CheckCircle from '@mui/icons-material/CheckCircle';
 import Edit from '@mui/icons-material/Edit';
 import Delete from '@mui/icons-material/Delete';
@@ -28,6 +29,7 @@ import UploadFile from '@mui/icons-material/UploadFile';
 import Assignment from '@mui/icons-material/Assignment';
 import LocalShipping from '@mui/icons-material/LocalShipping';
 import Visibility from '@mui/icons-material/Visibility';
+import VisibilityOff from '@mui/icons-material/VisibilityOff';
 import AddTask from '@mui/icons-material/AddTask';
 import WhatsApp from '@mui/icons-material/WhatsApp';
 import Assessment from '@mui/icons-material/Assessment';
@@ -567,18 +569,20 @@ function LockedModulePage() {
 }
 
 function LoginPage() {
-  const [loginName, setLoginName] = useState('admin@demo.com');
+  const [loginName, setLoginName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const setSession = useAuthStore((s) => s.setSession);
   const navigate = useNavigate();
 
   const login = async () => {
+    if (loading || !loginName.trim() || !password) return;
     setLoading(true);
     setError('');
     try {
-      const { data } = await api.post('/api/auth/login', { login: loginName, password });
+      const { data } = await api.post('/api/auth/login', { login: loginName.trim(), password });
       setSession(data.accessToken, data.refreshToken, data.user);
       navigate('/');
     } catch (err) {
@@ -589,44 +593,83 @@ function LoginPage() {
   };
 
   return (
-    <Box className="loginShell">
-      <Paper className="loginPanel">
-        <Box className="loginBrand">
-          <Box sx={{
-            width: 52,
-            height: 52,
-            borderRadius: 2.5,
-            display: 'grid',
-            placeItems: 'center',
-            bgcolor: '#fff',
-            color: uiPrimary,
-            fontWeight: 900,
-            fontSize: 28,
-            boxShadow: '0 16px 34px rgba(0, 0, 0, .18)'
-          }}>E</Box>
-          <Box>
-            <Typography variant="h3" fontWeight={900} sx={{ lineHeight: 1.02, color: '#fff', fontSize: { xs: 34, sm: 40 } }}>EnMarcha CRM</Typography>
-            <Typography sx={{ color: 'rgba(255,255,255,.78)', mt: 1 }}>Gestion comercial, credito y seguimiento en una sola plataforma.</Typography>
-          </Box>
-          <Stack direction="row" gap={1} flexWrap="wrap">
-            <Chip label="Multiempresa" sx={{ bgcolor: 'rgba(255,255,255,.14)', color: '#fff', border: '1px solid rgba(255,255,255,.24)' }} />
-            <Chip label="Ventas" sx={{ bgcolor: 'rgba(255,255,255,.14)', color: '#fff', border: '1px solid rgba(255,255,255,.24)' }} />
-            <Chip label="Credito" sx={{ bgcolor: 'rgba(255,255,255,.14)', color: '#fff', border: '1px solid rgba(255,255,255,.24)' }} />
-          </Stack>
-        </Box>
-        <Stack spacing={2.2} className="loginForm">
-          <Box>
-            <Typography variant="h5" fontWeight={900}>Ingresar</Typography>
-            <Typography color="text.secondary" fontSize={14}>Use su usuario asignado para continuar.</Typography>
-          </Box>
-          <TextField label="Usuario" value={loginName} onChange={(e) => setLoginName(e.target.value)} />
-          <TextField label="Contrasena" type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && login()} />
-          {error && <Alert severity="error">{error}</Alert>}
-          {loading && <LinearProgress />}
-          <Button variant="contained" size="large" onClick={login} disabled={loading}>Ingresar al CRM</Button>
-        </Stack>
-      </Paper>
-    </Box>
+    <main className="loginShell">
+      <div className="loginBackdrop" aria-hidden="true">
+        <div className="loginBackdropSurface">
+          <svg className="loginWaves" viewBox="0 0 1400 1000" preserveAspectRatio="none" focusable="false">
+            <defs>
+              <linearGradient id="loginWaveInk" x2="1" y2="0">
+                <stop stopColor="#2a8fdb" stopOpacity=".52" />
+                <stop offset=".56" stopColor="#30b0da" stopOpacity=".14" />
+                <stop offset="1" stopColor="#45dfd5" stopOpacity=".45" />
+              </linearGradient>
+              <radialGradient id="loginWaveLight">
+                <stop stopColor="#a4fdfa" stopOpacity=".95" />
+                <stop offset=".18" stopColor="#41d9f5" stopOpacity=".72" />
+                <stop offset="1" stopColor="#008aff" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <g fill="none" stroke="url(#loginWaveInk)" strokeWidth="3">
+              <path opacity=".34" d="M-50 100 C 360 80 775 280 1230 72 S 1410 105 1470 40" />
+              <path opacity=".5" d="M-50 145 C 365 120 810 375 1230 145 S 1420 155 1470 100" />
+              <path opacity=".67" d="M-50 193 C 400 165 790 420 1230 202 S 1410 230 1470 170" />
+              <path d="M-50 241 C 370 211 800 495 1230 259 S 1420 278 1470 217" />
+              <path opacity=".45" d="M-50 775 C 405 725 744 930 1190 654 S 1395 675 1470 600" />
+              <path opacity=".72" d="M-50 832 C 390 767 750 950 1190 695 S 1395 700 1470 654" />
+              <path d="M-50 884 C 375 806 743 983 1190 738 S 1395 740 1470 691" />
+            </g>
+            <circle cx="193" cy="247" r="27" fill="url(#loginWaveLight)" />
+          </svg>
+        </div>
+      </div>
+
+      <section className="loginStory" aria-label="Acerca de EnMarcha CRM">
+        <div className="loginStoryBrand"><span className="loginMark" aria-hidden="true">E</span> EnMarcha CRM</div>
+        <div className="loginStoryContent">
+          <p className="loginStoryTitle"><strong>Portal de</strong> gestión</p>
+          <p className="loginStoryDescription">Gestiona tus cotizaciones, créditos y clientes desde un solo lugar.</p>
+          <ul className="loginHighlights">
+            {['Cotizaciones en un solo lugar', 'Seguimiento de solicitudes de crédito', 'Todos tus clientes centralizados'].map((item) => (
+              <li key={item}><span aria-hidden="true"><Check /></span>{item}</li>
+            ))}
+          </ul>
+        </div>
+        <p className="loginStoryFooter">Gestión comercial y crédito</p>
+      </section>
+
+      <section className="loginAccess" aria-labelledby="loginTitle">
+        <div className="loginAccessContent">
+          <div className="loginFormBrand"><span className="loginMark" aria-hidden="true">E</span> EnMarcha <span className="loginBrandSuffix">CRM</span></div>
+          <h1 id="loginTitle">Inicia tu sesión</h1>
+          <p className="loginIntro">Ingresa tus credenciales para continuar.</p>
+
+          <form className="loginForm" onSubmit={(event) => { event.preventDefault(); void login(); }} aria-busy={loading}>
+            <div className="loginField">
+              <label htmlFor="crm-username">Nombre de usuario</label>
+              <TextField id="crm-username" name="username" fullWidth required autoComplete="username" placeholder="Ingresa tu usuario"
+                value={loginName} onChange={(event) => setLoginName(event.target.value)} />
+            </div>
+            <div className="loginField">
+              <label htmlFor="crm-password">Contraseña</label>
+              <TextField id="crm-password" name="password" fullWidth required type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password" placeholder="Ingresa tu contraseña" value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                slotProps={{ input: { endAdornment: <InputAdornment position="end">
+                  <IconButton type="button" size="small" edge="end" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    onMouseDown={(event) => event.preventDefault()} onClick={() => setShowPassword((visible) => !visible)}>
+                    {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                  </IconButton>
+                </InputAdornment> } }} />
+            </div>
+            {error && <Alert severity="error">{error}</Alert>}
+            <Button type="submit" variant="contained" className="loginSubmit" disableElevation disabled={loading}>
+              {loading ? 'Ingresando…' : 'Ingresar'}
+            </Button>
+          </form>
+          <p className="loginHelp">¿No puedes ingresar? Contacta al administrador de tu empresa.</p>
+        </div>
+      </section>
+    </main>
   );
 }
 
