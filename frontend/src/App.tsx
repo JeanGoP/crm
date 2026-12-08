@@ -37,6 +37,7 @@ import AutoAwesome from '@mui/icons-material/AutoAwesome';
 import Search from '@mui/icons-material/Search';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import ChevronRight from '@mui/icons-material/ChevronRight';
+import ArrowBack from '@mui/icons-material/ArrowBack';
 import { AxiosError } from 'axios';
 import { api } from './api';
 import { quotePayments, isQuoteBundle, quoteTermLimit, quoteCustomerName, currencyInputValue, updateQuoteTerms } from './quotePayments';
@@ -48,7 +49,7 @@ import { CompactRecordsTable } from './CompactRecordsTable';
 import { CreditFormDetailsFields, type CreditFormDetails } from './CreditFormDetailsFields';
 import { NotificationCenter } from './NotificationCenter';
 import { CommercialReportsPdfPage } from './CommercialReportsPdfPage';
-import { QuoteDraftPage } from './QuoteDraftPage';
+import { QuoteDraftPage, type DraftPageConfig } from './QuoteDraftPage';
 import { PageHeader as Header } from './PageHeader';
 import { uiAccent, uiBorder, uiCardShadow, uiForest, uiHeroGradient, uiHeroText, uiInk, uiMint, uiMintBorder, uiMuted, uiPage, uiPrimary, uiPrimaryDark, uiSoft, uiSurface } from './designTokens';
 import { useAuthStore } from './store';
@@ -536,6 +537,8 @@ function Layout() {
             <Route path="/cotizaciones/nueva" element={<NewQuotePage />} />
             <Route path="/tablero-creditos" element={canManageCredit ? <CreditWorkflowBoardPage /> : <Navigate to="/" replace />} />
             <Route path="/solicitudes-credito" element={<CreditApplicationsPage />} />
+            <Route path="/solicitudes-credito/nueva" element={<CreditApplicationDraftRoute />} />
+            <Route path="/solicitudes-credito/:applicationId/editar" element={<CreditApplicationDraftRoute />} />
             <Route path="/ordenes-recaudo" element={<CollectionOrdersPage />} />
             <Route path="/tramites" element={<ProceduresPage />} />
             <Route path="/entregas" element={<MotorcycleDeliveriesPage />} />
@@ -1893,59 +1896,11 @@ function CreditWorkflowBoardPage() {
   </Stack>;
 }
 
-function CreditApplicationsPage() {
-  const canManageCredit = useCanManageCredit();
-  const roles = useAuthStore((state) => state.user?.roles ?? []);
-  const canValidateInitial = roles.includes('Vendedor') && !canManageCredit;
-  const canManagePostApproval = roles.includes('Administrador') || roles.includes('Supervisor');
-  const { data: productCategories = [] } = useResource<ProductCategory[]>('/api/product-categories', []);
-  const { data: rows = [], loading, error, reload, setData } = useResource<CreditApplication[]>('/api/credit-applications', []);
-  const flashingStatuses = useRecentlyChangedCreditStatuses(rows, loading);
-  useLiveCreditApplications(setData);
-  const { data: customers = [] } = useResource<Customer[]>('/api/customers', []);
-  const { data: products = [] } = useResource<Product[]>('/api/products', []);
-  const { data: quotes = [] } = useResource<Quote[]>('/api/quotes', []);
-  const [form, setForm] = useState<FormMode<CreditApplication>>({ open: false });
-  const [management, setManagement] = useState<CreditApplication>();
-  const [analysis, setAnalysis] = useState<CustomerAiAnalysis>();
-  const [analysisPhone, setAnalysisPhone] = useState<string>();
-  const [notice, setNotice] = useState<Notice>();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const managementApplication = management ? rows.find((x) => x.id === management.id) ?? management : undefined;
-  const requestedQuoteId = searchParams.get('cotizacion');
+function canEditCreditApplication(application: CreditApplication, canManagePostApproval: boolean) {
+  return application.status !== 4 && (canManagePostApproval || ![5, 6, 7].includes(application.status));
+}
 
-  useEffect(() => {
-    const requestedId = searchParams.get('solicitud');
-    if (!requestedId || !rows.length) return;
-    const requested = rows.find((application) => application.id === requestedId);
-    if (requested) setManagement(requested);
-  }, [rows, searchParams]);
-
-  useEffect(() => {
-    if (requestedQuoteId && quotes.some((quote) => quote.id === requestedQuoteId && customers.some((customer) => customer.id === quote.customerId)))
-      setForm((current) => current.open ? current : { open: true });
-  }, [requestedQuoteId, quotes, customers]);
-
-  const closeForm = () => {
-    setForm({ open: false });
-    if (requestedQuoteId) {
-      const next = new URLSearchParams(searchParams);
-      next.delete('cotizacion');
-      setSearchParams(next, { replace: true });
-    }
-  };
-
-  const closeManagement = () => {
-    setManagement(undefined);
-    if (searchParams.has('solicitud')) {
-      const next = new URLSearchParams(searchParams);
-      next.delete('solicitud');
-      next.delete('tab');
-      setSearchParams(next, { replace: true });
-    }
-  };
-
-  const save = async (payload: typeof emptyCreditApplication) => {
+async function saveCreditApplication(payload: typeof emptyCreditApplication, applicationId?: string) {
     const duplicatePhones = findDuplicateCreditPhones(payload);
     if (duplicatePhones.length) throw new Error(duplicateCreditPhoneMessage(duplicatePhones));
     const clientReferencesComplete = [payload.reference1Name, payload.reference1Mobile, payload.reference1Relationship, payload.reference2Name, payload.reference2Mobile, payload.reference2Relationship]
@@ -1988,17 +1943,86 @@ function CreditApplicationsPage() {
       status: Number(payload.status),
       notes: payload.notes || null
     };
-    const { data } = form.item
-      ? await api.put<CreditApplication>(`/api/credit-applications/${form.item.id}`, body)
+    const { data } = applicationId
+      ? await api.put<CreditApplication>(`/api/credit-applications/${applicationId}`, body)
       : await api.post<CreditApplication>('/api/credit-applications', body);
-    setData(form.item ? rows.map((x) => x.id === data.id ? data : x) : [data, ...rows]);
-    setNotice({ type: 'success', text: form.item ? 'Solicitud actualizada.' : 'Solicitud de credito creada.' });
-    setForm({ open: false });
-    if (!form.item) {
-      setManagement(data);
-      setSearchParams({ solicitud: data.id, tab: 'pendiente' }, { replace: true });
+    return data;
+}
+
+const creditApplicationsPath = '/solicitudes-credito';
+
+function CreditApplicationDraftRoute() {
+  const { applicationId } = useParams();
+  const [searchParams] = useSearchParams();
+  return <CreditApplicationDraftResource key={`${applicationId ?? 'new'}:${searchParams.toString()}`} applicationId={applicationId}
+    startingQuoteId={searchParams.get('cotizacion')} returnToManagement={searchParams.get('volver') === 'gestion'} />;
+}
+
+function CreditApplicationDraftResource({ applicationId, startingQuoteId, returnToManagement }: {
+  applicationId?: string; startingQuoteId: string | null; returnToManagement: boolean;
+}) {
+  const navigate = useNavigate();
+  const canManagePostApproval = useCanManage();
+  const application = useResource<CreditApplication>(applicationId ? `/api/credit-applications/${encodeURIComponent(applicationId)}` : '');
+  const customers = useResource<Customer[]>('/api/customers');
+  const products = useResource<Product[]>('/api/products');
+  const categories = useResource<ProductCategory[]>('/api/product-categories');
+  const quotes = useResource<Quote[]>('/api/quotes');
+  const resources = applicationId ? [customers, products, categories, quotes, application] : [customers, products, categories, quotes];
+  const loadError = resources.find((resource) => resource.error)?.error;
+  const title = applicationId ? 'Editar solicitud de crédito' : 'Nueva solicitud de crédito';
+  const backTo = applicationId && returnToManagement ? `${creditApplicationsPath}?solicitud=${encodeURIComponent(applicationId)}&tab=acciones` : creditApplicationsPath;
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+
+  const unavailable = application.data && !canEditCreditApplication(application.data, canManagePostApproval);
+  const missingQuote = !applicationId && startingQuoteId && quotes.data && !quotes.data.some((quote) => quote.id === startingQuoteId);
+  if (loadError || unavailable || missingQuote || resources.some((resource) => resource.loading || !resource.data)) return <Stack spacing={2}>
+    <Header title={title} secondaryAction={{ label: 'Volver a solicitudes', onClick: () => navigate(backTo, { replace: true }) }} />
+    {loadError ? <Alert severity="error" action={<Button color="inherit" onClick={() => resources.forEach((resource) => void resource.reload())}>Reintentar</Button>}>
+      No se pudo preparar la solicitud. {loadError}
+    </Alert> : unavailable ? <Alert severity="warning">Esta solicitud no se puede editar en su estado actual.</Alert>
+      : missingQuote ? <Alert severity="warning">La cotización solicitada no está disponible. Vuelve a solicitudes para empezar una nueva.</Alert>
+      : <LinearProgress aria-label="Cargando datos de la solicitud" />}
+  </Stack>;
+
+  return <CreditApplicationEditor item={application.data} startingQuoteId={startingQuoteId} backTo={backTo}
+    customers={customers.data ?? []} products={products.data ?? []} productCategories={categories.data ?? []} quotes={quotes.data ?? []}
+    onSave={(payload) => saveCreditApplication(payload, applicationId)} onSaved={(saved) => navigate(
+      applicationId ? backTo : `${creditApplicationsPath}?solicitud=${encodeURIComponent(saved.id)}&tab=pendiente`,
+      { replace: true, state: { creditNotice: applicationId ? 'Solicitud actualizada.' : 'Solicitud de crédito creada.' } }
+    )} />;
+}
+
+function CreditApplicationsPage() {
+  const canManageCredit = useCanManageCredit();
+  const canManagePostApproval = useCanManage();
+  const roles = useAuthStore((state) => state.user?.roles ?? []);
+  const canValidateInitial = roles.includes('Vendedor') && !canManageCredit;
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { data: rows = [], loading, error, reload, setData } = useResource<CreditApplication[]>('/api/credit-applications', []);
+  const flashingStatuses = useRecentlyChangedCreditStatuses(rows, loading);
+  useLiveCreditApplications(setData);
+  const [analysis, setAnalysis] = useState<CustomerAiAnalysis>();
+  const [analysisPhone, setAnalysisPhone] = useState<string>();
+  const [notice, setNotice] = useState<Notice>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedId = searchParams.get('solicitud');
+  const requestedQuoteId = searchParams.get('cotizacion');
+  const managementApplication = rows.find((application) => application.id === requestedId);
+  const incomingNotice = (location.state as { creditNotice?: string } | null)?.creditNotice;
+  useEffect(() => {
+    if (incomingNotice) {
+      setNotice({ type: 'success', text: incomingNotice });
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
     }
-  };
+  }, [incomingNotice, navigate, location.pathname, location.search]);
+  useEffect(() => { window.scrollTo(0, 0); }, [requestedId]);
+
+  const closeManagement = () => navigate(creditApplicationsPath, { replace: true });
+  const editApplication = (application: CreditApplication, fromManagement = false) => navigate(
+    `${creditApplicationsPath}/${encodeURIComponent(application.id)}/editar${fromManagement ? '?volver=gestion' : ''}`
+  );
 
   const changeStatus = async (application: CreditApplication, status: number) => {
     try {
@@ -2180,8 +2204,43 @@ function CreditApplicationsPage() {
     }
   };
 
+  if (requestedQuoteId && !requestedId) return <Navigate replace to={`${creditApplicationsPath}/nueva?cotizacion=${encodeURIComponent(requestedQuoteId)}`} />;
+
+  if (requestedId) return <Stack spacing={2}>
+    <Box><Button startIcon={<ArrowBack />} onClick={closeManagement}>Volver a solicitudes</Button></Box>
+    {!managementApplication && <>
+      <Header title="Gestionar solicitud" />
+      <StatusBar loading={loading} error={error} />
+      {!loading && !error && <Alert severity="warning">La solicitud ya no está disponible o no tienes acceso a ella.</Alert>}
+    </>}
+    {managementApplication && <CreditApplicationManagementPage
+      key={managementApplication.id}
+      application={managementApplication}
+      initialTab={searchParams.get('tab') === 'proceso' ? 4 : searchParams.get('tab') === 'acciones' ? 3 : searchParams.get('tab') === 'estudio' ? 1 : searchParams.get('tab') === 'pendiente' && canManageCredit && managementApplication.documentationCompleted ? managementApplication.status >= 5 ? 4 : 1 : 0}
+      showWorkflow={canManageCredit}
+      canValidateInitial={canValidateInitial}
+      canManagePostApproval={canManagePostApproval}
+      onUpdateDocument={updateDocument}
+      onUploadDocument={uploadDocument}
+      onDownloadDocument={downloadDocument}
+      onDeleteDocument={deleteDocument}
+      onStep0={saveStep0}
+      onCreditBureau={saveCreditBureau}
+      onWorkflowMilestone={saveWorkflowMilestone}
+      onRecalculate={saveRecalculation}
+      onDecision={decide}
+      onDownloadTemplate={downloadTemplate}
+      onAnalyze={(application) => analyzeCustomer(application.customerId, application.mobile)}
+      onEdit={(application) => editApplication(application, true)}
+      onChangeStatus={(application, status) => changeStatus(application, status)}
+      onReturnForCorrection={returnForCorrection}
+    />}
+    <AiAnalysisDialog analysis={analysis} phone={analysisPhone} onClose={() => { setAnalysis(undefined); setAnalysisPhone(undefined); }} />
+    <Notice notice={notice} onClose={() => setNotice(undefined)} />
+  </Stack>;
+
   return <Stack spacing={3}>
-    <Header title="Solicitudes de crédito" action="Nueva solicitud" onAction={() => setForm({ open: true })} onRefresh={reload} />
+    <Header title="Solicitudes de crédito" action="Nueva solicitud" onAction={() => navigate(`${creditApplicationsPath}/nueva`)} onRefresh={reload} />
     <StatusBar loading={loading} error={error} />
     <CompactRecordsTable label="Solicitudes de crédito" searchLabel="Buscar solicitud" placeholder="Solicitud, cliente, cédula, teléfono o producto"
       headers={[['Acciones', 165], ['Solicitud', 190], ['Estado', 165], ['Cliente', 250], ['Vendedor', 190], ['Punto de venta', 180], ['Identificación', 145], ['Teléfono', 140], ['Producto', 260], ['Valor', 150, 'right'], ['Cuota inicial', 150, 'right'], ['Referencias', 100], ['Pendientes', 420]]}
@@ -2190,8 +2249,8 @@ function CreditApplicationsPage() {
         searchText: [r.number, r.customerName, r.identificationNumber, r.mobile, r.productName, creditStatus(r.status), r.studyResult, r.returnReason].join(' '),
         cells: [
         <Stack direction="row" gap={.5} alignItems="center" flexWrap="nowrap">
-          <Button size="small" variant="contained" onClick={() => setManagement(r)} sx={{ minHeight: 28, px: 1.25, fontSize: 11.5 }}>Gestionar</Button>
-          <Actions onAi={() => analyzeCustomer(r.customerId, r.mobile)} onEdit={(r.status !== 4 && (canManagePostApproval || ![5, 6, 7].includes(r.status))) ? () => setForm({ open: true, item: r }) : undefined} />
+          <Button size="small" variant="contained" onClick={() => navigate(`${creditApplicationsPath}?solicitud=${encodeURIComponent(r.id)}`)} sx={{ minHeight: 28, px: 1.25, fontSize: 11.5 }}>Gestionar</Button>
+          <Actions onAi={() => analyzeCustomer(r.customerId, r.mobile)} onEdit={canEditCreditApplication(r, canManagePostApproval) ? () => editApplication(r) : undefined} />
         </Stack>,
         r.number,
         <StatusChip label={creditStatus(r.status)} tone={creditTone(r.status)} flash={flashingStatuses.has(r.id)} />,
@@ -2206,29 +2265,6 @@ function CreditApplicationsPage() {
         `${[r.reference1Name, r.reference2Name].filter(Boolean).length} ref.`,
         <CreditApplicationPendingSummary application={r} compact />
       ] }))}
-    />
-    <CreditApplicationDialog form={form} startingQuoteId={requestedQuoteId} customers={customers} products={products} productCategories={productCategories} quotes={quotes} onClose={closeForm} onSave={save} />
-    <CreditApplicationManagementDialog
-      application={managementApplication}
-      initialTab={searchParams.get('tab') === 'proceso' ? 4 : searchParams.get('tab') === 'acciones' ? 3 : searchParams.get('tab') === 'estudio' ? 1 : searchParams.get('tab') === 'pendiente' && managementApplication && canManageCredit && managementApplication.documentationCompleted ? managementApplication.status >= 5 ? 4 : 1 : 0}
-      showWorkflow={canManageCredit}
-      canValidateInitial={canValidateInitial}
-      canManagePostApproval={canManagePostApproval}
-      onClose={closeManagement}
-      onUpdateDocument={updateDocument}
-      onUploadDocument={uploadDocument}
-      onDownloadDocument={downloadDocument}
-      onDeleteDocument={deleteDocument}
-      onStep0={saveStep0}
-      onCreditBureau={saveCreditBureau}
-      onWorkflowMilestone={saveWorkflowMilestone}
-      onRecalculate={saveRecalculation}
-      onDecision={decide}
-      onDownloadTemplate={downloadTemplate}
-      onAnalyze={(application) => analyzeCustomer(application.customerId, application.mobile)}
-      onEdit={(application) => setForm({ open: true, item: application })}
-      onChangeStatus={(application, status) => changeStatus(application, status)}
-      onReturnForCorrection={returnForCorrection}
     />
     <AiAnalysisDialog analysis={analysis} phone={analysisPhone} onClose={() => { setAnalysis(undefined); setAnalysisPhone(undefined); }} />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
@@ -2260,13 +2296,12 @@ function CreditApplicationPendingSummary({ application, compact = false }: { app
   </Stack>;
 }
 
-function CreditApplicationManagementDialog({
+function CreditApplicationManagementPage({
   application,
   initialTab,
   showWorkflow,
   canValidateInitial,
   canManagePostApproval,
-  onClose,
   onUpdateDocument,
   onUploadDocument,
   onDownloadDocument,
@@ -2282,12 +2317,11 @@ function CreditApplicationManagementDialog({
   onChangeStatus,
   onReturnForCorrection
 }: {
-  application?: CreditApplication;
+  application: CreditApplication;
   initialTab?: number;
   showWorkflow: boolean;
   canValidateInitial: boolean;
   canManagePostApproval: boolean;
-  onClose: () => void;
   onUpdateDocument: (application: CreditApplication, document: CreditDocument, status: number, patch?: Partial<Pick<CreditDocument, 'expiresAt' | 'notes' | 'rejectionReason'>>) => Promise<void>;
   onUploadDocument: (application: CreditApplication, document: CreditDocument, file: File) => Promise<void>;
   onDownloadDocument: (application: CreditApplication, document: CreditDocument) => Promise<void>;
@@ -2303,15 +2337,11 @@ function CreditApplicationManagementDialog({
   onChangeStatus: (application: CreditApplication, status: number) => void;
   onReturnForCorrection: (application: CreditApplication, reason: string) => Promise<boolean>;
 }) {
-  const muiTheme = useTheme();
-  const fullScreen = useMediaQuery(muiTheme.breakpoints.down('sm'));
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(initialTab ?? 0);
   const [returnOpen, setReturnOpen] = useState(false);
   const [returnReason, setReturnReason] = useState('');
   const [returnSaving, setReturnSaving] = useState(false);
-  useEffect(() => { if (application) setTab(initialTab ?? 0); }, [application?.id, initialTab]);
-
-  if (!application) return null;
+  useEffect(() => { setTab(initialTab ?? 0); }, [initialTab]);
   const readyForStudy = application.documentationCompleted && application.runtChecked && application.simitChecked &&
     application.identityValidated && application.creditBureauClientChecked &&
     (!application.coDebtorName || application.creditBureauCoDebtorChecked) &&
@@ -2328,26 +2358,23 @@ function CreditApplicationManagementDialog({
     } finally { setReturnSaving(false); }
   };
 
-  return <Dialog open={!!application} onClose={onClose} fullWidth maxWidth="lg" fullScreen={fullScreen} scroll="paper" sx={{ '& .MuiDialog-paper': { m: { xs: 0, sm: 2 }, width: { xs: '100%', sm: 'calc(100% - 32px)' } } }}>
-    <DialogTitle>
-      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1.5} alignItems={{ xs: 'flex-start', sm: 'center' }}>
-        <Box>
-          <Typography variant="h6" fontWeight={900}>Gestionar solicitud</Typography>
-          <Typography variant="body2" color="text.secondary">{application.number} · {application.customerName} · {application.productName}</Typography>
-          <Typography variant="caption" color="text.secondary">Vendedor: {application.sellerName || application.formDetails?.advisor || 'Sin asignar'} · Punto de venta: {application.salesPointName || application.formDetails?.salesPoint || 'Sin asignar'}</Typography>
-        </Box>
+  const activeTab = !showWorkflow && tab === 4 ? 0 : tab;
+  const tabLabels = showWorkflow ? ['Documentos', 'Estudio', 'Plantillas', 'Acciones', 'Proceso'] : ['Documentos', 'Estudio', 'Plantillas', 'Acciones'];
+  return <>
+    <Header title="Gestionar solicitud" subtitle={`${application.number} · ${application.customerName} · ${application.productName}`} />
+    <Paper variant="outlined" sx={{ p: 1.5 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1} alignItems={{ xs: 'flex-start', sm: 'center' }}>
+        <Typography variant="body2" color="text.secondary">Vendedor: {application.sellerName || application.formDetails?.advisor || 'Sin asignar'} · Punto de venta: {application.salesPointName || application.formDetails?.salesPoint || 'Sin asignar'}</Typography>
         <StatusChip label={creditStatus(application.status)} tone={creditTone(application.status)} />
       </Stack>
-    </DialogTitle>
-    <DialogContent dividers sx={{ p: 0 }}>
-      <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable" scrollButtons="auto" sx={{ px: 2, borderBottom: '1px solid #e2e8f0' }}>
-        <Tab label="Documentos" />
-        <Tab label="Estudio" />
-        <Tab label="Plantillas" />
-        <Tab label="Acciones" />
-        {showWorkflow && <Tab label="Proceso" />}
-      </Tabs>
-      <Box sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+    </Paper>
+    <Paper variant="outlined" sx={{ minWidth: 0 }}>
+      <Box sx={{ position: 'sticky', top: 64, zIndex: 2, bgcolor: uiSurface, borderRadius: '8px 8px 0 0', borderBottom: `1px solid ${uiBorder}` }}>
+        <Tabs aria-label="Secciones de gestión de la solicitud" value={activeTab} onChange={(_, value) => setTab(value)} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile sx={{ px: { xs: .5, sm: 2 } }}>
+          {tabLabels.map((label, index) => <Tab key={label} id={`credit-management-tab-${index}`} aria-controls="credit-management-panel" label={label} />)}
+        </Tabs>
+      </Box>
+      <Box id="credit-management-panel" role="tabpanel" aria-labelledby={`credit-management-tab-${activeTab}`} sx={{ p: { xs: 1.5, sm: 2.5 } }}>
         {returned && <Alert severity="warning" sx={{ mb: 2 }}>
           <Typography fontWeight={800}>Solicitud devuelta para corrección</Typography>
           <Typography>{application.returnReason}</Typography>
@@ -2366,7 +2393,7 @@ function CreditApplicationManagementDialog({
             <Typography variant="caption" color="text.secondary">{entry.resubmittedAt ? `Corregida y reenviada el ${new Date(entry.resubmittedAt).toLocaleString()} por ${entry.resubmittedBy || 'el vendedor'}` : 'Pendiente de corrección y reenvío'}</Typography>
           </Box>)}
         </Paper>}
-        {tab === 0 && <Stack spacing={2}>
+        {activeTab === 0 && <Stack spacing={2}>
           <Stack direction="row" gap={.75} flexWrap="wrap" useFlexGap>
             <CreditApplicationPendingSummary application={application} />
           </Stack>
@@ -2375,12 +2402,12 @@ function CreditApplicationManagementDialog({
           {showWorkflow && [2, 3, 4].includes(application.status) && <Button color="warning" variant="outlined" sx={{ alignSelf: 'flex-start' }} onClick={openReturn}>Devolver al vendedor</Button>}
           <DocumentSummary application={application} onComplete={(completed) => onWorkflowMilestone(application, "documentation", completed)} onUpdate={onUpdateDocument} onUpload={onUploadDocument} onDownload={onDownloadDocument} onDelete={onDeleteDocument} />
         </Stack>}
-        {tab === 1 && <CreditStudySummary application={application} canManage={showWorkflow} canValidateInitial={canValidateInitial} canManagePostApproval={canManagePostApproval} onStep0={onStep0} onRecalculate={onRecalculate} onDecision={onDecision} onChangeStatus={onChangeStatus} />}
-        {tab === 2 && <Stack spacing={2}>
+        {activeTab === 1 && <CreditStudySummary application={application} canManage={showWorkflow} canValidateInitial={canValidateInitial} canManagePostApproval={canManagePostApproval} onStep0={onStep0} onRecalculate={onRecalculate} onDecision={onDecision} onChangeStatus={onChangeStatus} />}
+        {activeTab === 2 && <Stack spacing={2}>
           <Typography variant="subtitle2" fontWeight={900}>Descargar documentos</Typography>
           <CreditTemplateDownloads application={application} onDownload={onDownloadTemplate} />
         </Stack>}
-        {tab === 3 && <Stack spacing={2}>
+        {activeTab === 3 && <Stack spacing={2}>
           <Typography variant="subtitle2" fontWeight={900}>Qué hacer ahora</Typography>
           <Stack direction="row" gap={1} flexWrap="wrap" useFlexGap>
             {application.status === 1 && <Button variant="outlined" onClick={() => onChangeStatus(application, 8)}>Cliente interesado</Button>}
@@ -2392,7 +2419,7 @@ function CreditApplicationManagementDialog({
               if (window.confirm('¿Confirmar que el cliente desistió de esta solicitud?')) onChangeStatus(application, 9);
             }}>Registrar desistimiento</Button>}
             <Button variant="outlined" startIcon={<AutoAwesome />} onClick={() => onAnalyze(application)}>Analizar IA</Button>
-            <Button variant="outlined" startIcon={<Edit />} disabled={application.status === 4 || (!canManagePostApproval && [5, 6, 7].includes(application.status))} onClick={() => onEdit(application)}>Editar solicitud</Button>
+            <Button variant="outlined" startIcon={<Edit />} disabled={!canEditCreditApplication(application, canManagePostApproval)} onClick={() => onEdit(application)}>Editar solicitud</Button>
           </Stack>
           <Typography variant="caption" color="text.secondary">La aprobación y la negación se registran en Estudio por un aprobador de créditos, supervisor o administrador. Los demás estados se actualizan al completar cada paso.</Typography>
           <Paper variant="outlined" sx={{ p: 1.5 }}>
@@ -2405,12 +2432,9 @@ function CreditApplicationManagementDialog({
           </Paper>
         </Stack>
         }
-        {showWorkflow && tab === 4 && <CreditWorkflowControls application={application} canManagePostApproval={canManagePostApproval} onCreditBureau={onCreditBureau} onMilestone={onWorkflowMilestone} />}
+        {showWorkflow && activeTab === 4 && <CreditWorkflowControls application={application} canManagePostApproval={canManagePostApproval} onCreditBureau={onCreditBureau} onMilestone={onWorkflowMilestone} />}
       </Box>
-    </DialogContent>
-    <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 1.5, '& .MuiButton-root': { width: { xs: '100%', sm: 'auto' } } }}>
-      <Button onClick={onClose}>Cerrar</Button>
-    </DialogActions>
+    </Paper>
     <Dialog open={returnOpen} onClose={() => !returnSaving && setReturnOpen(false)} fullWidth maxWidth="sm">
       <DialogTitle>Devolver solicitud al vendedor</DialogTitle>
       <DialogContent dividers>
@@ -2424,7 +2448,7 @@ function CreditApplicationManagementDialog({
         <Button disabled={returnSaving || !returnReason.trim()} variant="contained" onClick={() => void saveReturn()}>{returnSaving ? 'Enviando...' : 'Devolver y avisar'}</Button>
       </DialogActions>
     </Dialog>
-  </Dialog>;
+  </>;
 }
 
 type CreditWorkflowEditor = 'bureau' | 'signatures' | 'final-review' | 'welcome';
@@ -5621,56 +5645,91 @@ function mergeMissingCreditDetails(saved: CreditFormDetails | null | undefined, 
   return { ...suggested, ...Object.fromEntries(Object.entries(saved ?? {}).filter(([, value]) => value !== null && value !== '')) };
 }
 
-function CreditApplicationDialog({ form, startingQuoteId, customers, products, productCategories, quotes, onClose, onSave }: DialogProps<CreditApplication, typeof emptyCreditApplication> & { startingQuoteId?: string | null; customers: Customer[]; products: Product[]; productCategories: ProductCategory[]; quotes: Quote[]; }) {
+const creditDraftSections = [
+  { id: 'credit-client', label: 'Cliente' },
+  { id: 'credit-product', label: 'Crédito' },
+  { id: 'credit-references', label: 'Referencias' },
+  { id: 'credit-codebtors', label: 'Codeudores' },
+  { id: 'credit-notes', label: 'Observaciones' }
+] as const;
+
+type CreditReferenceFields = Pick<CreditCoDebtor, 'reference1Name' | 'reference1Mobile' | 'reference1Relationship' | 'reference2Name' | 'reference2Mobile' | 'reference2Relationship' | 'formDetails'>;
+
+function CreditReferences({ value, onChange, phoneFieldProps }: {
+  value: CreditReferenceFields;
+  onChange: (patch: Partial<CreditReferenceFields>) => void;
+  phoneFieldProps: (key: string) => { error: boolean; helperText: string | undefined };
+}) {
+  return <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, gap: 1.5 }}>
+    {([1, 2] as const).map((number) => {
+      const name = `reference${number}Name` as const;
+      const phone = `reference${number}Mobile` as const;
+      const relation = `reference${number}Relationship` as const;
+      const address = `reference${number}Address` as const;
+      return <Paper key={number} component="section" aria-label={`Referencia ${number}`} variant="outlined" sx={{ p: 1.5, bgcolor: uiSoft }}>
+        <Typography component="h3" fontWeight={800} color="primary.main" sx={{ mb: 1.5 }}>Referencia {number}</Typography>
+        <FieldGrid columns={2}>
+          <TextField fullWidth required label={`Nombre referencia ${number}`} value={value[name] ?? ''} onChange={(e) => onChange({ [name]: e.target.value })} />
+          <TextField fullWidth required label={`Celular referencia ${number}`} value={value[phone] ?? ''} onChange={(e) => onChange({ [phone]: e.target.value })} {...phoneFieldProps(phone)} />
+          <TextField fullWidth required label={`Relación referencia ${number}`} value={value[relation] ?? ''} onChange={(e) => onChange({ [relation]: e.target.value })} />
+          <TextField fullWidth label={`Dirección referencia ${number}`} value={value.formDetails?.[address] ?? ''}
+            onChange={(e) => onChange({ formDetails: { ...value.formDetails, [address]: e.target.value } })} inputProps={{ maxLength: 500 }} />
+        </FieldGrid>
+      </Paper>;
+    })}
+  </Box>;
+}
+
+function CreditApplicationEditor({ item: application, startingQuoteId, customers, products, productCategories, quotes, backTo, onSave, onSaved }: {
+  item?: CreditApplication; startingQuoteId: string | null; customers: Customer[]; products: Product[];
+  productCategories: ProductCategory[]; quotes: Quote[]; backTo: string;
+  onSave: (payload: typeof emptyCreditApplication) => Promise<CreditApplication>; onSaved: (saved: CreditApplication) => void;
+}) {
   const currentUser = useAuthStore((state) => state.user);
-  const [referenceDialog, setReferenceDialog] = useState<'client' | number>();
-  useEffect(() => {
-    if (!form.open) setReferenceDialog(undefined);
-  }, [form.open]);
-  const quote = quotes.find((x) => x.id === (form.item?.quoteId ?? startingQuoteId ?? ''));
+  const quote = quotes.find((x) => x.id === (application ? application.quoteId : startingQuoteId));
   const quoteCustomer = customers.find((customer) => customer.id === quote?.customerId);
   const initialQuoteItem = quote?.items?.[0];
-  const initialProductId = form.item?.productId ?? initialQuoteItem?.productId ?? quote?.productId ?? '';
-  const initialTermMonths = form.item?.termMonths ?? (quote?.isBundle ? quote.termMonths : initialQuoteItem?.termMonths ?? quote?.termMonths);
+  const initialProductId = application?.productId ?? initialQuoteItem?.productId ?? quote?.productId ?? '';
+  const initialTermMonths = application?.termMonths ?? (quote?.isBundle ? quote.termMonths : initialQuoteItem?.termMonths ?? quote?.termMonths);
   const initialSaleDetails = quoteSaleDetails(quote, initialProductId, products, initialTermMonths);
-  const initial = form.item ? {
-    firstDueDate: form.item.firstDueDate?.slice(0, 10) ?? '',
-    formDetails: mergeMissingCreditDetails(form.item.formDetails, initialSaleDetails),
-    coDebtors: (form.item.coDebtors ?? []).filter((person) => person.active).map((person) => ({ ...emptyCoDebtor, ...person })),
-    customerId: form.item.customerId,
-    productId: form.item.productId,
-    quoteId: form.item.quoteId ?? '',
-    dealId: form.item.dealId ?? '',
-    identificationType: form.item.identificationType,
-    identificationNumber: form.item.identificationNumber,
-    birthDate: form.item.birthDate?.slice(0, 10) ?? '',
-    mobile: form.item.mobile,
-    address: form.item.address ?? '',
-    city: form.item.city ?? '',
-    occupation: form.item.occupation ?? '',
-    monthlyIncome: form.item.monthlyIncome,
-    downPayment: form.item.downPayment,
-    termMonths: form.item.termMonths,
-    motorcycleValue: form.item.motorcycleValue,
-    coDebtorName: form.item.coDebtorName ?? '',
-    coDebtorIdentification: form.item.coDebtorIdentification ?? '',
-    coDebtorMobile: form.item.coDebtorMobile ?? '',
-    coDebtorRelationship: form.item.coDebtorRelationship ?? '',
-    coDebtorMonthlyIncome: form.item.coDebtorMonthlyIncome ?? 0,
-    reference1Name: form.item.reference1Name ?? '',
-    reference1Mobile: form.item.reference1Mobile ?? '',
-    reference1Relationship: form.item.reference1Relationship ?? '',
-    reference2Name: form.item.reference2Name ?? '',
-    reference2Mobile: form.item.reference2Mobile ?? '',
-    reference2Relationship: form.item.reference2Relationship ?? '',
-    coDebtorReference1Name: form.item.coDebtorReference1Name ?? '',
-    coDebtorReference1Mobile: form.item.coDebtorReference1Mobile ?? '',
-    coDebtorReference1Relationship: form.item.coDebtorReference1Relationship ?? '',
-    coDebtorReference2Name: form.item.coDebtorReference2Name ?? '',
-    coDebtorReference2Mobile: form.item.coDebtorReference2Mobile ?? '',
-    coDebtorReference2Relationship: form.item.coDebtorReference2Relationship ?? '',
-    status: form.item.status,
-    notes: form.item.notes ?? ''
+  const initial = application ? {
+    firstDueDate: application.firstDueDate?.slice(0, 10) ?? '',
+    formDetails: mergeMissingCreditDetails(application.formDetails, initialSaleDetails),
+    coDebtors: (application.coDebtors ?? []).filter((person) => person.active).map((person) => ({ ...emptyCoDebtor, ...person })),
+    customerId: application.customerId,
+    productId: application.productId,
+    quoteId: application.quoteId ?? '',
+    dealId: application.dealId ?? '',
+    identificationType: application.identificationType,
+    identificationNumber: application.identificationNumber,
+    birthDate: application.birthDate?.slice(0, 10) ?? '',
+    mobile: application.mobile,
+    address: application.address ?? '',
+    city: application.city ?? '',
+    occupation: application.occupation ?? '',
+    monthlyIncome: application.monthlyIncome,
+    downPayment: application.downPayment,
+    termMonths: application.termMonths,
+    motorcycleValue: application.motorcycleValue,
+    coDebtorName: application.coDebtorName ?? '',
+    coDebtorIdentification: application.coDebtorIdentification ?? '',
+    coDebtorMobile: application.coDebtorMobile ?? '',
+    coDebtorRelationship: application.coDebtorRelationship ?? '',
+    coDebtorMonthlyIncome: application.coDebtorMonthlyIncome ?? 0,
+    reference1Name: application.reference1Name ?? '',
+    reference1Mobile: application.reference1Mobile ?? '',
+    reference1Relationship: application.reference1Relationship ?? '',
+    reference2Name: application.reference2Name ?? '',
+    reference2Mobile: application.reference2Mobile ?? '',
+    reference2Relationship: application.reference2Relationship ?? '',
+    coDebtorReference1Name: application.coDebtorReference1Name ?? '',
+    coDebtorReference1Mobile: application.coDebtorReference1Mobile ?? '',
+    coDebtorReference1Relationship: application.coDebtorReference1Relationship ?? '',
+    coDebtorReference2Name: application.coDebtorReference2Name ?? '',
+    coDebtorReference2Mobile: application.coDebtorReference2Mobile ?? '',
+    coDebtorReference2Relationship: application.coDebtorReference2Relationship ?? '',
+    status: application.status,
+    notes: application.notes ?? ''
   } : { ...emptyCreditApplication,
     formDetails: initialSaleDetails,
     customerId: quote?.customerId ?? customers[0]?.id ?? '',
@@ -5684,7 +5743,15 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
     motorcycleValue: quote?.isBundle ? quote.productPrice : initialQuoteItem?.productPrice ?? quote?.productPrice ?? products.find((product) => product.active)?.price ?? 0,
     downPayment: quote?.isBundle ? quote.downPayment : initialQuoteItem?.downPayment ?? quote?.downPayment ?? 0,
     termMonths: quote?.isBundle ? quote.termMonths : initialQuoteItem?.termMonths ?? quote?.termMonths ?? 24 };
-  return <FormDialog title={form.item ? 'Editar solicitud de credito' : 'Nueva solicitud de credito'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} maxWidth="lg">
+  const config: DraftPageConfig = {
+    title: application ? 'Editar solicitud de crédito' : 'Nueva solicitud de crédito',
+    subtitle: application ? `${application.number} · ${application.customerName}` : 'Completa los datos del cliente, las condiciones del crédito y las referencias antes de guardar.',
+    sectionLabel: 'Secciones de la solicitud', sections: creditDraftSections, fieldsetLabel: 'Datos de la solicitud de crédito',
+    saveLabel: 'Guardar solicitud', backLabel: 'Volver a solicitudes', backTo,
+    unsavedLabel: application ? 'Sin cambios pendientes' : 'La solicitud no se ha guardado',
+    discardTitle: '¿Salir sin guardar la solicitud?', discardDescription: 'Se perderán los cambios que aún no hayas guardado.'
+  };
+  return <QuoteDraftPage initial={initial} onSave={onSave} onSaved={onSaved} getError={apiError} config={config}>
     {(v, set) => {
       const selectedQuote = quotes.find((x) => x.id === v.quoteId);
       const quotedItems = selectedQuote?.items?.length ? selectedQuote.items : selectedQuote ? [{
@@ -5698,23 +5765,22 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
       const selectedProduct = products.find((x) => x.id === v.productId);
       const selectedCustomer = customers.find((x) => x.id === v.customerId);
       const clientReferencesComplete = [v.reference1Name, v.reference1Mobile, v.reference1Relationship, v.reference2Name, v.reference2Mobile, v.reference2Relationship].every((value) => value.trim());
-      const selectedCoDebtor = typeof referenceDialog === 'number' ? v.coDebtors[referenceDialog] : undefined;
       const duplicatePhones = findDuplicateCreditPhones(v);
       const phoneFieldProps = (path: string) => {
         const helperText = creditPhoneFieldError(duplicatePhones, path);
         return { error: !!helperText, helperText };
       };
       const updateCoDebtor = (index: number, patch: Partial<CreditCoDebtor>) => set({ coDebtors: v.coDebtors.map((person, i) => i === index ? { ...person, ...patch } : person) });
-      return <>
+      return <Stack spacing={2.5}>
         {duplicatePhones.length > 0 && <Alert severity="error">
           <Typography fontWeight={800}>Corrija los teléfonos repetidos antes de guardar.</Typography>
           {duplicatePhones.map(group => <Typography key={group.phone} variant="body2" sx={{ mt: 0.5 }}>
             {group.phone}: {group.fields.map(field => field.label).join(' · ')}
           </Typography>)}
         </Alert>}
-        <Paper variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
+        <Paper component="section" aria-labelledby="credit-client" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 } }}>
           <Stack spacing={2}>
-            <Typography variant="subtitle1" fontWeight={900}>Origen y cliente</Typography>
+            <Typography id="credit-client" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Origen y cliente</Typography>
             <FieldGrid columns={2}>
               <Autocomplete
                 fullWidth
@@ -5764,12 +5830,12 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
               <TextField required select disabled={!!selectedQuote} label="Cliente" value={v.customerId} onChange={(e) => set({ customerId: e.target.value })} helperText={selectedQuote ? 'Cliente asociado a la cotización seleccionada.' : undefined}>{customers.map((x) => <MenuItem key={x.id} value={x.id}>{x.firstNames || x.name} {x.lastNames}</MenuItem>)}</TextField>
             </FieldGrid>
             <Alert severity="info">
-              Vendedor: {selectedQuote?.advisorName || v.formDetails?.advisor || form.item?.sellerName || currentUser?.fullName || 'Sin asignar'}
-              {' · '}Punto de venta: {selectedQuote?.salesPointName || v.formDetails?.salesPoint || form.item?.salesPointName || currentUser?.salesPointName || 'Sin asignar'}
+              Vendedor: {selectedQuote?.advisorName || v.formDetails?.advisor || application?.sellerName || currentUser?.fullName || 'Sin asignar'}
+              {' · '}Punto de venta: {selectedQuote?.salesPointName || v.formDetails?.salesPoint || application?.salesPointName || currentUser?.salesPointName || 'Sin asignar'}
             </Alert>
             <Box sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: '260px minmax(260px, 1fr) auto' },
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'minmax(180px, .7fr) minmax(160px, 1fr) auto' },
               gap: 1.5,
               alignItems: 'center'
             }}>
@@ -5789,9 +5855,9 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
           </Stack>
         </Paper>
 
-        <Paper variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
+        <Paper component="section" aria-labelledby="credit-product" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 } }}>
           <Stack spacing={2}>
-            <Typography variant="subtitle1" fontWeight={900}>Producto y credito</Typography>
+            <Typography id="credit-product" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Producto y crédito</Typography>
             {selectedQuote && quotedItems.length > 1 && <Paper variant="outlined" sx={{ p: 1.5, bgcolor: 'white' }}>
               <Typography fontWeight={800} sx={{ mb: 0.75 }}>Artículos de la cotización {selectedQuote.number}</Typography>
               {quotedItems.map((item, index) => <Stack key={`${item.productId}-${index}`} direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={0.5} sx={{ py: 0.5 }}>
@@ -5808,7 +5874,7 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
             </Paper>}
             <Box sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: 'minmax(280px, 1.6fr) repeat(4, minmax(130px, 1fr))' },
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'minmax(210px, 1.6fr) repeat(4, minmax(105px, 1fr))' },
               gap: 1.5
             }}>
               <TextField required select disabled={!!selectedQuote?.isBundle} label={selectedQuote?.isBundle ? 'Artículo principal' : 'Producto principal'} value={v.productId} onChange={(e) => {
@@ -5840,14 +5906,20 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
           </Stack>
         </Paper>
 
-        <Paper variant="outlined" sx={{ p: 2 }}>
+        <Paper component="section" aria-labelledby="credit-references" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 } }}>
           <Stack spacing={2}>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <Button variant="outlined" onClick={() => setReferenceDialog('client')}>Referencias del cliente</Button>
+            <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
+              <Typography id="credit-references" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Referencias del cliente</Typography>
               <StatusChip label={clientReferencesComplete ? 'Completas' : 'Pendientes'} tone={clientReferencesComplete ? 'success' : 'warning'} />
             </Stack>
-            <Stack direction="row" justifyContent="space-between" alignItems="center">
-              <Typography fontWeight={900}>Codeudores ({v.coDebtors.length})</Typography>
+            <CreditReferences value={v} onChange={set} phoneFieldProps={phoneFieldProps} />
+          </Stack>
+        </Paper>
+
+        <Paper component="section" aria-labelledby="credit-codebtors" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+          <Stack spacing={2}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1}>
+              <Typography id="credit-codebtors" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Codeudores ({v.coDebtors.length})</Typography>
               <Button startIcon={<Add />} onClick={() => set({ coDebtors: [...v.coDebtors, { ...emptyCoDebtor }] })}>Agregar codeudor</Button>
             </Stack>
             {!v.coDebtors.length && <Typography color="text.secondary">Puede agregar uno o varios codeudores según el caso.</Typography>}
@@ -5857,7 +5929,6 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
                   <Typography fontWeight={800}>Codeudor {index + 1}</Typography>
                   <Button color="error" startIcon={<Delete />} onClick={() => {
                     if (!window.confirm('¿Retirar este codeudor? Sus archivos existentes se conservarán en el historial de documentos.')) return;
-                    setReferenceDialog(undefined);
                     set({ coDebtors: v.coDebtors.filter((_, i) => i !== index) });
                   }}>Retirar</Button>
                 </Stack>
@@ -5868,78 +5939,25 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
                   <TextField label="Parentesco / relación" value={person.relationship ?? ''} onChange={(e) => updateCoDebtor(index, { relationship: e.target.value })} />
                   <CurrencyField label="Ingresos mensuales" value={person.monthlyIncome} onChange={monthlyIncome => updateCoDebtor(index, { monthlyIncome })} />
                 </FieldGrid>
-                <Button variant="outlined" onClick={() => setReferenceDialog(index)}>Referencias de {person.name || `codeudor ${index + 1}`}</Button>
                 <CreditFormDetailsFields value={person.formDetails} onChange={formDetails => updateCoDebtor(index, { formDetails })} group="person" coDebtor phoneError={creditPhoneFieldError(duplicatePhones, `coDebtors.${index}.formDetails.workPhone`)} />
+                <Typography component="h3" fontWeight={800}>Referencias del codeudor {index + 1}</Typography>
+                <CreditReferences value={person} onChange={(patch) => updateCoDebtor(index, patch)} phoneFieldProps={(path) => phoneFieldProps(`coDebtors.${index}.${path}`)} />
               </Stack>
             </Paper>)}
           </Stack>
         </Paper>
 
-        <Dialog open={referenceDialog === 'client'} onClose={() => setReferenceDialog(undefined)} fullWidth maxWidth="md">
-          <DialogTitle>Referencias personales del cliente</DialogTitle>
-          <DialogContent>
-            <Stack spacing={2} sx={{ pt: 1 }}>
-              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: uiSoft }} aria-label="Referencia 1">
-                <Typography fontWeight={800} color="primary.main" sx={{ mb: 2 }}>Referencia 1</Typography>
-              <FieldGrid columns={2}>
-                <TextField fullWidth required label="Nombre referencia 1" value={v.reference1Name} onChange={(e) => set({ reference1Name: e.target.value })} />
-                <TextField fullWidth required label="Celular referencia 1" value={v.reference1Mobile} onChange={(e) => set({ reference1Mobile: e.target.value })} {...phoneFieldProps('reference1Mobile')} />
-                <TextField fullWidth required label="Relacion referencia 1" value={v.reference1Relationship} onChange={(e) => set({ reference1Relationship: e.target.value })} />
-                <TextField fullWidth label="Dirección referencia 1" value={v.formDetails.reference1Address ?? ''} onChange={(e) => set({ formDetails: { ...v.formDetails, reference1Address: e.target.value } })} inputProps={{ maxLength: 500 }} />
-              </FieldGrid>
-              </Paper>
-              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: uiSoft }} aria-label="Referencia 2">
-                <Typography fontWeight={800} color="primary.main" sx={{ mb: 2 }}>Referencia 2</Typography>
-              <FieldGrid columns={2}>
-                <TextField fullWidth required label="Nombre referencia 2" value={v.reference2Name} onChange={(e) => set({ reference2Name: e.target.value })} />
-                <TextField fullWidth required label="Celular referencia 2" value={v.reference2Mobile} onChange={(e) => set({ reference2Mobile: e.target.value })} {...phoneFieldProps('reference2Mobile')} />
-                <TextField fullWidth required label="Relacion referencia 2" value={v.reference2Relationship} onChange={(e) => set({ reference2Relationship: e.target.value })} />
-                <TextField fullWidth label="Dirección referencia 2" value={v.formDetails.reference2Address ?? ''} onChange={(e) => set({ formDetails: { ...v.formDetails, reference2Address: e.target.value } })} inputProps={{ maxLength: 500 }} />
-              </FieldGrid>
-              </Paper>
-            </Stack>
-          </DialogContent>
-          <DialogActions><Button variant="contained" onClick={() => setReferenceDialog(undefined)}>Listo</Button></DialogActions>
-        </Dialog>
-
-        <Dialog open={!!selectedCoDebtor} onClose={() => setReferenceDialog(undefined)} fullWidth maxWidth="md">
-          <DialogTitle>Referencias de {selectedCoDebtor?.name}</DialogTitle>
-          <DialogContent>
-            <Stack spacing={2} sx={{ pt: 1 }}>
-              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: uiSoft }} aria-label="Referencia 1">
-                <Typography fontWeight={800} color="primary.main" sx={{ mb: 2 }}>Referencia 1</Typography>
-              <FieldGrid columns={2}>
-                <TextField fullWidth required label="Nombre referencia 1" value={selectedCoDebtor?.reference1Name ?? ''} onChange={(e) => typeof referenceDialog === 'number' && updateCoDebtor(referenceDialog, { reference1Name: e.target.value })} />
-                <TextField fullWidth required label="Celular referencia 1" value={selectedCoDebtor?.reference1Mobile ?? ''} onChange={(e) => typeof referenceDialog === 'number' && updateCoDebtor(referenceDialog, { reference1Mobile: e.target.value })} {...phoneFieldProps(`coDebtors.${referenceDialog}.reference1Mobile`)} />
-                <TextField fullWidth required label="Relacion referencia 1" value={selectedCoDebtor?.reference1Relationship ?? ''} onChange={(e) => typeof referenceDialog === 'number' && updateCoDebtor(referenceDialog, { reference1Relationship: e.target.value })} />
-                <TextField fullWidth label="Dirección referencia 1" value={selectedCoDebtor?.formDetails?.reference1Address ?? ''} onChange={(e) => typeof referenceDialog === 'number' && updateCoDebtor(referenceDialog, { formDetails: { ...selectedCoDebtor?.formDetails, reference1Address: e.target.value } })} inputProps={{ maxLength: 500 }} />
-              </FieldGrid>
-              </Paper>
-              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: uiSoft }} aria-label="Referencia 2">
-                <Typography fontWeight={800} color="primary.main" sx={{ mb: 2 }}>Referencia 2</Typography>
-              <FieldGrid columns={2}>
-                <TextField fullWidth required label="Nombre referencia 2" value={selectedCoDebtor?.reference2Name ?? ''} onChange={(e) => typeof referenceDialog === 'number' && updateCoDebtor(referenceDialog, { reference2Name: e.target.value })} />
-                <TextField fullWidth required label="Celular referencia 2" value={selectedCoDebtor?.reference2Mobile ?? ''} onChange={(e) => typeof referenceDialog === 'number' && updateCoDebtor(referenceDialog, { reference2Mobile: e.target.value })} {...phoneFieldProps(`coDebtors.${referenceDialog}.reference2Mobile`)} />
-                <TextField fullWidth required label="Relacion referencia 2" value={selectedCoDebtor?.reference2Relationship ?? ''} onChange={(e) => typeof referenceDialog === 'number' && updateCoDebtor(referenceDialog, { reference2Relationship: e.target.value })} />
-                <TextField fullWidth label="Dirección referencia 2" value={selectedCoDebtor?.formDetails?.reference2Address ?? ''} onChange={(e) => typeof referenceDialog === 'number' && updateCoDebtor(referenceDialog, { formDetails: { ...selectedCoDebtor?.formDetails, reference2Address: e.target.value } })} inputProps={{ maxLength: 500 }} />
-              </FieldGrid>
-              </Paper>
-            </Stack>
-          </DialogContent>
-          <DialogActions><Button variant="contained" onClick={() => setReferenceDialog(undefined)}>Listo</Button></DialogActions>
-        </Dialog>
-
-        <Paper variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
+        <Paper component="section" aria-labelledby="credit-notes" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 } }}>
           <Stack spacing={2}>
-            <Typography variant="subtitle1" fontWeight={900}>Gestion</Typography>
+            <Typography id="credit-notes" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Observaciones</Typography>
             <FieldGrid>
               <TextField label="Observaciones" value={v.notes} onChange={(e) => set({ notes: e.target.value })} multiline minRows={2} />
             </FieldGrid>
           </Stack>
         </Paper>
-      </>;
+      </Stack>;
     }}
-  </FormDialog>;
+  </QuoteDraftPage>;
 }
 
 const creditDocumentNames = ['Cédula de ciudadanía', 'Recibo de servicio público', 'Carta laboral', 'Desprendibles de pago', 'Certificado de libertad y tradición', 'Compraventa o escritura', 'Tarjeta de propiedad', 'Sana posesión', 'Extractos bancarios', 'Declaración de renta', 'RUT', 'Certificado de vacunación de ganado', 'Cámara de comercio', 'Registro de hierro', 'Otros'];
@@ -6618,6 +6636,7 @@ function useResource<T>(url: string, fallback?: T) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const reload = useCallback(async () => {
+    if (!url) { setLoading(false); return; }
     setLoading(true);
     setError('');
     try {

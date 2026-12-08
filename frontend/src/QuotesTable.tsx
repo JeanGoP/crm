@@ -93,7 +93,7 @@ export function QuotesTable({ rows, onPreview, onAnalyze, onFollowUp, currentUse
             const finished = ['Entregada', 'Rechazada', 'Desistida'].includes(q.status || '');
             const processUrl = q.creditApplicationId
               ? `/solicitudes-credito?solicitud=${q.creditApplicationId}&tab=pendiente`
-              : `/solicitudes-credito?cotizacion=${q.id}`;
+              : `/solicitudes-credito/nueva?cotizacion=${encodeURIComponent(q.id)}`;
             const open = expanded === q.id;
             const options = q.financingOptions ?? [];
             const terms = Array.from(new Set((!q.isBundle && (q.items?.length ?? 0) > 1

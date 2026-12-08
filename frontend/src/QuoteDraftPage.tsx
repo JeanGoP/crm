@@ -4,17 +4,46 @@ import ArrowBack from '@mui/icons-material/ArrowBack';
 import Save from '@mui/icons-material/Save';
 import { useBlocker, useNavigate } from 'react-router-dom';
 import { PageHeader } from './PageHeader';
-import { QuoteSectionNav } from './QuoteSectionNav';
+import { QuoteSectionNav, quoteSections, type DraftSection } from './QuoteSectionNav';
 import { uiBorder, uiSurface } from './designTokens';
 
 type DraftControls<T> = { saving: boolean; dirty: boolean; reset: (value: T) => void };
 
-export function QuoteDraftPage<T, TResult>({ initial, onSave, onSaved, getError, children }: {
+export type DraftPageConfig = {
+  title: string;
+  subtitle: string;
+  sectionLabel: string;
+  sections: readonly DraftSection[];
+  fieldsetLabel: string;
+  saveLabel: string;
+  backLabel: string;
+  backTo: string;
+  unsavedLabel: string;
+  discardTitle: string;
+  discardDescription: string;
+};
+
+const quoteDraftConfig: DraftPageConfig = {
+  title: 'Nueva cotización',
+  subtitle: 'Completa los datos del cliente, agrega los artículos y revisa las condiciones antes de guardar.',
+  sectionLabel: 'Secciones de la cotización',
+  sections: quoteSections,
+  fieldsetLabel: 'Datos de la cotización',
+  saveLabel: 'Guardar cotización',
+  backLabel: 'Volver a cotizaciones',
+  backTo: '/cotizaciones',
+  unsavedLabel: 'La cotización no se ha guardado',
+  discardTitle: '¿Salir sin guardar la cotización?',
+  discardDescription: 'Si sales ahora, perderás los datos ingresados en esta cotización.'
+};
+
+export function QuoteDraftPage<T, TResult>({ initial, onSave, onSaved, getError, children, config = quoteDraftConfig }: {
   initial: T;
   onSave: (value: T) => Promise<TResult>;
   onSaved: (result: TResult) => void;
   getError: (error: unknown) => string;
   children: (value: T, update: (patch: Partial<T>) => void, controls: DraftControls<T>) => ReactNode;
+  config?: DraftPageConfig;
 }) {
   const [value, setValue] = useState(initial);
   const [savedBaseline, setSavedBaseline] = useState(() => JSON.stringify(initial));
@@ -60,13 +89,13 @@ export function QuoteDraftPage<T, TResult>({ initial, onSave, onSaved, getError,
     onSaved(result);
   };
 
-  const leave = () => navigate('/cotizaciones', { replace: true });
+  const leave = () => navigate(config.backTo, { replace: true });
 
   return <Stack spacing={2} sx={{ pb: { xs: 13, sm: 12 } }}>
-    <Box><Button startIcon={<ArrowBack />} onClick={leave} disabled={saving}>Volver a cotizaciones</Button></Box>
-    <PageHeader title="Nueva cotización" subtitle="Completa los datos del cliente, agrega los artículos y revisa las condiciones antes de guardar." />
-    <QuoteSectionNav />
-    <Box component="fieldset" disabled={saving} sx={{ m: 0, p: 0, border: 0, minWidth: 0 }} aria-label="Datos de la cotización">
+    <Box><Button startIcon={<ArrowBack />} onClick={leave} disabled={saving}>{config.backLabel}</Button></Box>
+    <PageHeader title={config.title} subtitle={config.subtitle} />
+    <QuoteSectionNav sections={config.sections} label={config.sectionLabel} />
+    <Box component="fieldset" disabled={saving} sx={{ m: 0, p: 0, border: 0, minWidth: 0 }} aria-label={config.fieldsetLabel}>
       {children(value, (patch) => { if (!saveInFlight.current) setValue((current) => ({ ...current, ...patch })); }, {
         saving,
         dirty,
@@ -84,20 +113,20 @@ export function QuoteDraftPage<T, TResult>({ initial, onSave, onSaved, getError,
         {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
         <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={.75}>
           <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
-            {dirty ? 'Cambios sin guardar' : 'La cotización no se ha guardado'}
+            {dirty ? 'Cambios sin guardar' : config.unsavedLabel}
           </Typography>
           <Stack direction="row" flexWrap="wrap" gap={.75} sx={{ ml: 'auto', width: { xs: '100%', sm: 'auto' }, '& button': { flexGrow: { xs: 1, sm: 0 } } }}>
             <Button variant="outlined" onClick={leave} disabled={saving}>Cancelar</Button>
             <Button variant="contained" startIcon={<Save />} onClick={() => void save()} disabled={saving}>
-              {saving ? 'Guardando…' : 'Guardar cotización'}
+              {saving ? 'Guardando…' : config.saveLabel}
             </Button>
           </Stack>
         </Stack>
       </Stack>
     </Paper>
-    <Dialog open={blocker.state === 'blocked' && !saving} onClose={() => blocker.reset?.()} aria-labelledby="discard-quote-title">
-      <DialogTitle id="discard-quote-title">¿Salir sin guardar la cotización?</DialogTitle>
-      <DialogContent sx={{ pt: '16px !important' }}><DialogContentText>Si sales ahora, perderás los datos ingresados en esta cotización.</DialogContentText></DialogContent>
+    <Dialog open={blocker.state === 'blocked' && !saving} onClose={() => blocker.reset?.()} aria-labelledby="discard-draft-title">
+      <DialogTitle id="discard-draft-title">{config.discardTitle}</DialogTitle>
+      <DialogContent sx={{ pt: '16px !important' }}><DialogContentText>{config.discardDescription}</DialogContentText></DialogContent>
       <DialogActions>
         <Button autoFocus onClick={() => blocker.reset?.()}>Seguir editando</Button>
         <Button color="error" variant="contained" onClick={() => blocker.proceed?.()}>Salir sin guardar</Button>
