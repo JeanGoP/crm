@@ -583,8 +583,10 @@ public sealed class CommercialReportService(ICrmDbContext db) : ICommercialRepor
 
         if (toDateExclusive <= fromDate)
         {
-            throw new ArgumentException("La fecha final debe ser mayor o igual a la fecha inicial.");
+            throw new InvalidOperationException("La fecha final debe ser mayor o igual a la fecha inicial.");
         }
+        if (toDateExclusive - fromDate > TimeSpan.FromDays(366))
+            throw new InvalidOperationException("El periodo de reportes comerciales no puede superar un año.");
 
         var quotes = db.Cotizaciones.Where(x => x.FechaCotizacion >= fromDate && x.FechaCotizacion < toDateExclusive);
         var creditApplications = db.SolicitudesCredito.Where(x => x.FechaCreacion >= fromDate && x.FechaCreacion < toDateExclusive);
@@ -594,8 +596,17 @@ public sealed class CommercialReportService(ICrmDbContext db) : ICommercialRepor
             creditApplications = creditApplications.Where(x => x.UsuarioCreacion == sellerEmail);
         }
 
-        var totalQuotes = await quotes.CountAsync(cancellationToken);
-        var quotesConvertedToCredit = await quotes.CountAsync(x => db.SolicitudesCredito.Any(s => s.CotizacionId == x.Id), cancellationToken);
+        var quoteRows = await quotes
+            .Select(x => new { x.Id, SellerEmail = x.UsuarioCreacion, x.ValidaHasta,
+                Amount = x.PrecioProducto, x.FechaCotizacion, x.NombreSede })
+            .ToListAsync(cancellationToken);
+        var convertedQuoteIds = await quotes
+            .Where(x => db.SolicitudesCredito.Any(s => s.CotizacionId == x.Id))
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        var convertedQuoteSet = convertedQuoteIds.ToHashSet();
+        var totalQuotes = quoteRows.Count;
+        var quotesConvertedToCredit = convertedQuoteSet.Count;
         var approvedCredits = await creditApplications.CountAsync(x => x.Estado == EstadoSolicitudCredito.Aprobada || x.Estado == EstadoSolicitudCredito.Desembolsada, cancellationToken);
         var rejectedCredits = await creditApplications.CountAsync(x => x.Estado == EstadoSolicitudCredito.Rechazada, cancellationToken);
         var decidedCredits = approvedCredits + rejectedCredits;
@@ -616,12 +627,13 @@ public sealed class CommercialReportService(ICrmDbContext db) : ICommercialRepor
             })
             .OrderByDescending(x => x.ApprovedAmount)
             .ToListAsync(cancellationToken);
-        var quoteRowsBySeller = await quotes
-            .GroupBy(x => x.UsuarioCreacion)
+        var quoteRowsBySeller = quoteRows
+            .GroupBy(x => x.SellerEmail, StringComparer.OrdinalIgnoreCase)
             .Select(x => new { SellerEmail = x.Key, Quotes = x.Count(),
-                Converted = x.Count(quote => db.SolicitudesCredito.Any(application => application.CotizacionId == quote.Id)) })
-            .ToListAsync(cancellationToken);
-        var sellerEmails = salesRows.Select(x => x.SellerEmail).Concat(quoteRowsBySeller.Select(x => x.SellerEmail)).Distinct().ToArray();
+                Converted = x.Count(quote => convertedQuoteSet.Contains(quote.Id)) })
+            .ToList();
+        var sellerEmails = salesRows.Select(x => x.SellerEmail).Concat(quoteRowsBySeller.Select(x => x.SellerEmail))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var matchingSellers = await db.Usuarios
             .Where(x => sellerEmails.Contains(x.Email))
             .Select(x => new { x.Email, x.NombreCompleto, x.Activo, x.FechaCreacion, x.FechaActualizacion, x.Id })
@@ -635,8 +647,8 @@ public sealed class CommercialReportService(ICrmDbContext db) : ICommercialRepor
                     .ThenBy(x => x.Id)
                     .First().NombreCompleto,
                 StringComparer.OrdinalIgnoreCase);
-        var salesByEmail = salesRows.ToDictionary(x => x.SellerEmail);
-        var quotesByEmail = quoteRowsBySeller.ToDictionary(x => x.SellerEmail);
+        var salesByEmail = salesRows.ToDictionary(x => x.SellerEmail, StringComparer.OrdinalIgnoreCase);
+        var quotesByEmail = quoteRowsBySeller.ToDictionary(x => x.SellerEmail, StringComparer.OrdinalIgnoreCase);
         var salesBySeller = sellerEmails
             .Select(email =>
             {
@@ -656,20 +668,6 @@ public sealed class CommercialReportService(ICrmDbContext db) : ICommercialRepor
             .OrderByDescending(x => x.ApprovedCredits).ThenByDescending(x => x.Quotes)
             .ToList();
 
-        var convertedQuoteIds = await db.SolicitudesCredito
-            .Where(x => x.CotizacionId.HasValue)
-            .Select(x => x.CotizacionId!.Value)
-            .Distinct()
-            .ToListAsync(cancellationToken);
-        var quoteRows = await quotes
-            .Select(x => new
-            {
-                x.Id,
-                x.ValidaHasta,
-                Amount = x.PrecioProducto
-            })
-            .ToListAsync(cancellationToken);
-        var convertedQuoteSet = convertedQuoteIds.ToHashSet();
         var quotesByStatus = quoteRows
             .GroupBy(x => convertedQuoteSet.Contains(x.Id) ? "Convertida a credito" : x.ValidaHasta.Date < today ? "Vencida" : "Vigente")
             .Select(x => new QuotesByStatusDto(x.Key, x.Count(), x.Sum(q => q.Amount)))
@@ -709,6 +707,33 @@ public sealed class CommercialReportService(ICrmDbContext db) : ICommercialRepor
             .Select(x => new TopQuotedProductDto(x.ProductoId, x.Nombre, x.Marca, x.Modelo, x.QuoteCount, x.QuotedAmount))
             .ToList();
 
+        var applicationReportRows = await creditApplications
+            .Select(x => new { x.FechaCreacion, x.Estado, x.ValorMoto,
+                Branch = x.Cotizacion != null ? x.Cotizacion.NombreSede : null })
+            .ToListAsync(cancellationToken);
+        var dailyTrend = quoteRows.Select(x => DateOnly.FromDateTime(x.FechaCotizacion))
+            .Concat(applicationReportRows.Select(x => DateOnly.FromDateTime(x.FechaCreacion)))
+            .Distinct().OrderBy(x => x)
+            .Select(day => new DailyCommercialTrendDto(day,
+                quoteRows.Count(x => DateOnly.FromDateTime(x.FechaCotizacion) == day),
+                applicationReportRows.Count(x => DateOnly.FromDateTime(x.FechaCreacion) == day),
+                applicationReportRows.Count(x => DateOnly.FromDateTime(x.FechaCreacion) == day
+                    && IsApproved(x.Estado))))
+            .ToList();
+        static string BranchName(string? value) => string.IsNullOrWhiteSpace(value) ? "Sin sede" : value.Trim();
+        var branches = quoteRows.Select(x => BranchName(x.NombreSede))
+            .Concat(applicationReportRows.Select(x => BranchName(x.Branch)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(branch => new BranchCommercialPerformanceDto(branch,
+                quoteRows.Count(x => string.Equals(BranchName(x.NombreSede), branch, StringComparison.OrdinalIgnoreCase)),
+                quoteRows.Where(x => string.Equals(BranchName(x.NombreSede), branch, StringComparison.OrdinalIgnoreCase)).Sum(x => x.Amount),
+                applicationReportRows.Count(x => string.Equals(BranchName(x.Branch), branch, StringComparison.OrdinalIgnoreCase)),
+                applicationReportRows.Count(x => string.Equals(BranchName(x.Branch), branch, StringComparison.OrdinalIgnoreCase) && IsApproved(x.Estado)),
+                applicationReportRows.Where(x => string.Equals(BranchName(x.Branch), branch, StringComparison.OrdinalIgnoreCase)
+                    && IsApproved(x.Estado)).Sum(x => x.ValorMoto)))
+            .OrderByDescending(x => x.ApprovedAmount).ThenByDescending(x => x.Quotes)
+            .ToList();
+
         var summary = new CommercialReportSummaryDto(
             totalQuotes,
             quotesConvertedToCredit,
@@ -718,8 +743,12 @@ public sealed class CommercialReportService(ICrmDbContext db) : ICommercialRepor
             decidedCredits == 0 ? 0 : Math.Round((decimal)approvedCredits / decidedCredits * 100, 2),
             approvedCreditAmount);
 
-        return new CommercialReportsDto(summary, salesBySeller, quotesByStatus, creditRows, topQuotedProducts);
+        return new CommercialReportsDto(summary, salesBySeller, quotesByStatus, creditRows, topQuotedProducts,
+            dailyTrend, branches);
     }
+
+    private static bool IsApproved(EstadoSolicitudCredito status) =>
+        status is EstadoSolicitudCredito.Aprobada or EstadoSolicitudCredito.Desembolsada;
 
     private static string CreditStatusLabel(EstadoSolicitudCredito status) => status switch
     {

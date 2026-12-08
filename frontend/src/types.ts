@@ -753,6 +753,24 @@ export interface CommercialReports {
   quotesByStatus: QuotesByStatus[];
   creditsByStatus: CreditsByStatus[];
   topQuotedProducts: TopQuotedProduct[];
+  dailyTrend: DailyCommercialTrend[];
+  branches: BranchCommercialPerformance[];
+}
+
+export interface DailyCommercialTrend {
+  day: string;
+  quotes: number;
+  applications: number;
+  approvedCredits: number;
+}
+
+export interface BranchCommercialPerformance {
+  branch: string;
+  quotes: number;
+  quotedAmount: number;
+  applications: number;
+  approvedCredits: number;
+  approvedAmount: number;
 }
 
 export interface CommercialReportSummary {

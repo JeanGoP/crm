@@ -45,6 +45,7 @@ import { CustomersTable } from './CustomersTable';
 import { CompactRecordsTable } from './CompactRecordsTable';
 import { CreditFormDetailsFields, type CreditFormDetails } from './CreditFormDetailsFields';
 import { NotificationCenter } from './NotificationCenter';
+import { CommercialReportsPdfPage } from './CommercialReportsPdfPage';
 import { useAuthStore } from './store';
 import { Activity, ColombianIdentityLookup, CollectionOrder, CommercialInventory, CommercialInventorySummary, CommercialReports, Company, CreditApplication, CreditCoDebtor, CreditDocument, Customer, Customer360, CustomerAiAnalysis, CustomerTimelineItem, Dashboard, Deal, DealStage, ErpIntegrationState, ExternalInventoryItem, ExternalInventoryWarehouse, FinancialSettings, Lead, LoginAccessReport, MotorcycleDelivery, Procedure, Product, ProductCategory, ProductPhoto, Promotion, Quote, QuoteChargeConcept, QuoteSalesPoint, QuoteSimulationResult, SalesPoint, SalesPointRate, User } from './types';
 
@@ -543,7 +544,7 @@ function Layout() {
             <Route path="/prospectos" element={<LeadsPage />} />
             <Route path="/pipeline" element={<PipelinePage />} />
             <Route path="/actividades" element={<ActivitiesPage />} />
-            <Route path="/reportes" element={<CommercialReportsPage />} />
+            <Route path="/reportes" element={<CommercialReportsPdfPage />} />
             <Route path="/ingresos" element={<LoginAccessReportPage />} />
             <Route path="/configuracion" element={<SettingsPage />} />
           </Routes>

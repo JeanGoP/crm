@@ -845,7 +845,9 @@ public sealed record CommercialReportsDto(
     IReadOnlyCollection<SalesBySellerDto> SalesBySeller,
     IReadOnlyCollection<QuotesByStatusDto> QuotesByStatus,
     IReadOnlyCollection<CreditsByStatusDto> CreditsByStatus,
-    IReadOnlyCollection<TopQuotedProductDto> TopQuotedProducts);
+    IReadOnlyCollection<TopQuotedProductDto> TopQuotedProducts,
+    IReadOnlyCollection<DailyCommercialTrendDto> DailyTrend,
+    IReadOnlyCollection<BranchCommercialPerformanceDto> Branches);
 
 public sealed record CommercialReportSummaryDto(
     int TotalQuotes,
@@ -862,6 +864,9 @@ public sealed record SalesBySellerDto(string Seller, int Quotes, int ApprovedCre
 public sealed record QuotesByStatusDto(string Status, int Count, decimal Amount);
 public sealed record CreditsByStatusDto(string Status, int Count, decimal Amount);
 public sealed record TopQuotedProductDto(Guid ProductId, string ProductName, string Brand, string Model, int QuoteCount, decimal QuotedAmount);
+public sealed record DailyCommercialTrendDto(DateOnly Day, int Quotes, int Applications, int ApprovedCredits);
+public sealed record BranchCommercialPerformanceDto(string Branch, int Quotes, decimal QuotedAmount,
+    int Applications, int ApprovedCredits, decimal ApprovedAmount);
 
 public sealed record LoginAccessReportDto(
     int TotalAccesses,
