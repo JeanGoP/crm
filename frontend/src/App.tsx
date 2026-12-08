@@ -3525,6 +3525,9 @@ function LoginAccessReportPage() {
       const { data: result } = await api.get<LoginAccessReport>('/api/access-logs', {
         params: { from: fromDate, to: toDate, ...(outcome ? { outcome } : {}) }
       });
+      if (result.periodFrom !== fromDate || result.periodTo !== toDate
+        || result.outcome !== (outcome || 'all') || result.items.length !== result.totalAccesses)
+        throw new Error('El servidor aún no tiene la versión nueva del reporte. Actualiza la API CRM antes de imprimir.');
       setData(result);
       setReportPeriod(`${fromDate} al ${toDate} · ${outcome === 'success' ? 'Correctos' : outcome === 'failed' ? 'Fallidos' : 'Todos los estados'}`);
     } catch (requestError) {

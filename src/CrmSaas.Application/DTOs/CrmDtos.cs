@@ -869,7 +869,10 @@ public sealed record LoginAccessReportDto(
     int FailedAccesses,
     int TodayAccesses,
     DateTime? LastAccessAt,
-    IReadOnlyCollection<LoginAccessDto> Items);
+    IReadOnlyCollection<LoginAccessDto> Items,
+    DateOnly PeriodFrom,
+    DateOnly PeriodTo,
+    string Outcome);
 
 public sealed record LoginAccessDto(
     Guid Id,

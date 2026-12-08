@@ -69,7 +69,8 @@ public sealed class AccessLogsController(CrmDbContext db) : ControllerBase
                 x.UserAgent))
             .ToListAsync(cancellationToken);
 
-        return Ok(new LoginAccessReportDto(total, successful, failed, todayAccesses, lastAccessAt, items));
+        return Ok(new LoginAccessReportDto(total, successful, failed, todayAccesses, lastAccessAt,
+            items, from.Value, to.Value, outcome ?? "all"));
     }
 
     private bool IsGlobalAdmin() =>

@@ -806,6 +806,9 @@ export interface LoginAccessReport {
   todayAccesses: number;
   lastAccessAt?: string;
   items: LoginAccess[];
+  periodFrom: string;
+  periodTo: string;
+  outcome: string;
 }
 
 export interface LoginAccess {
