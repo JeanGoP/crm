@@ -36,7 +36,7 @@ a {
   z-index: -1;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(155deg, #337fac, #61bbdc 64%, #43b6ba);
+  background: #8ed3ad;
   clip-path: polygon(0 0, 59% 0, 43% 100%, 0 100%);
 }
 
@@ -45,16 +45,17 @@ a {
   inset: 0 8px 0 0;
   clip-path: polygon(0 0, 59% 0, 43% 100%, 0 100%);
   background:
-    radial-gradient(ellipse at 48% 92%, #12326c 0%, transparent 62%),
-    radial-gradient(ellipse at 18% 24%, #102f68 0%, transparent 39%),
-    linear-gradient(155deg, #091b43, #0b2254 58%, #0a1d48);
+    radial-gradient(ellipse at 43% 72%, #236953 0%, transparent 48%),
+    linear-gradient(150deg, #0b2e28 3%, #12483c 58%, #103c33 92%);
 }
 
-.loginWaves {
+.loginMosaic {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 63%;
-  height: 100%;
+  left: 21%;
+  top: 50%;
+  transform: translateY(-28%);
+  width: min(32%, 740px);
+  height: auto;
 }
 
 .loginStory {
@@ -111,7 +112,7 @@ a {
 .loginStoryDescription {
   max-width: 36ch;
   margin: 20px 0 26px;
-  color: #d2def1;
+  color: #d6eddf;
   font-size: clamp(15px, 1.24vw, 18px);
   line-height: 1.55;
 }
@@ -149,7 +150,7 @@ a {
 .loginStoryFooter {
   align-self: end;
   margin: 0;
-  color: #bdcee7;
+  color: #c1dfcc;
   font-size: 13px;
 }
 
@@ -255,8 +256,11 @@ a {
     clip-path: inherit;
   }
 
-  .loginWaves {
-    width: 100%;
+  .loginMosaic {
+    inset: -16px -27px auto auto;
+    width: 208px;
+    transform: none;
+    opacity: .6;
   }
 
   .loginStory {

@@ -596,29 +596,35 @@ function LoginPage() {
     <main className="loginShell">
       <div className="loginBackdrop" aria-hidden="true">
         <div className="loginBackdropSurface">
-          <svg className="loginWaves" viewBox="0 0 1400 1000" preserveAspectRatio="none" focusable="false">
+          <svg className="loginMosaic" viewBox="0 0 500 500" focusable="false">
             <defs>
-              <linearGradient id="loginWaveInk" x2="1" y2="0">
-                <stop stopColor="#2a8fdb" stopOpacity=".52" />
-                <stop offset=".56" stopColor="#30b0da" stopOpacity=".14" />
-                <stop offset="1" stopColor="#45dfd5" stopOpacity=".45" />
+              <linearGradient id="loginMosaicMint" x2=".85" y2="1">
+                <stop stopColor="#abefcb" stopOpacity=".48" />
+                <stop offset="1" stopColor="#59c9a5" stopOpacity=".18" />
               </linearGradient>
-              <radialGradient id="loginWaveLight">
-                <stop stopColor="#a4fdfa" stopOpacity=".95" />
-                <stop offset=".18" stopColor="#41d9f5" stopOpacity=".72" />
-                <stop offset="1" stopColor="#008aff" stopOpacity="0" />
-              </radialGradient>
+              <linearGradient id="loginMosaicAmber" x2="1" y2="1">
+                <stop stopColor="#ffd276" />
+                <stop offset="1" stopColor="#f59e0b" />
+              </linearGradient>
             </defs>
-            <g fill="none" stroke="url(#loginWaveInk)" strokeWidth="3">
-              <path opacity=".34" d="M-50 100 C 360 80 775 280 1230 72 S 1410 105 1470 40" />
-              <path opacity=".5" d="M-50 145 C 365 120 810 375 1230 145 S 1420 155 1470 100" />
-              <path opacity=".67" d="M-50 193 C 400 165 790 420 1230 202 S 1410 230 1470 170" />
-              <path d="M-50 241 C 370 211 800 495 1230 259 S 1420 278 1470 217" />
-              <path opacity=".45" d="M-50 775 C 405 725 744 930 1190 654 S 1395 675 1470 600" />
-              <path opacity=".72" d="M-50 832 C 390 767 750 950 1190 695 S 1395 700 1470 654" />
-              <path d="M-50 884 C 375 806 743 983 1190 738 S 1395 740 1470 691" />
+            <g fill="none" stroke="#b4efcc" strokeWidth="1.4">
+              <rect x="291" y="27" width="66" height="66" rx="15" opacity=".32" />
+              <rect x="377" y="199" width="66" height="66" rx="15" opacity=".31" />
+              <rect x="205" y="113" width="66" height="66" rx="15" opacity=".24" />
+              <rect x="119" y="285" width="66" height="66" rx="15" opacity=".25" />
+              <rect x="205" y="371" width="66" height="66" rx="15" opacity=".17" />
+              <rect x="33" y="371" width="66" height="66" rx="15" opacity=".14" />
             </g>
-            <circle cx="193" cy="247" r="27" fill="url(#loginWaveLight)" />
+            <g fill="url(#loginMosaicMint)">
+              <rect x="377" y="113" width="66" height="66" rx="15" />
+              <rect x="291" y="113" width="66" height="66" rx="15" opacity=".72" />
+              <rect x="291" y="199" width="66" height="66" rx="15" opacity=".85" />
+              <rect x="205" y="199" width="66" height="66" rx="15" opacity=".68" />
+              <rect x="205" y="285" width="66" height="66" rx="15" opacity=".58" />
+              <rect x="119" y="371" width="66" height="66" rx="15" opacity=".49" />
+            </g>
+            <rect x="377" y="27" width="66" height="66" rx="15" fill="url(#loginMosaicAmber)" />
+            <path d="M397 72l23-23m-16 0h16v16" fill="none" stroke="#3b300f" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
       </div>
