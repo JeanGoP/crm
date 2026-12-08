@@ -3554,6 +3554,7 @@ function LoginAccessReportPage() {
 }
 
 function SettingsPage() {
+  type SettingsSection = 'general' | 'companies' | 'users' | 'erp' | 'salesPoints' | 'categories' | 'concepts' | 'promotions' | 'finance';
   const user = useAuthStore((s) => s.user);
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId);
   const setActiveCompanyId = useAuthStore((s) => s.setActiveCompanyId);
@@ -3576,6 +3577,11 @@ function SettingsPage() {
   const [salesPointForm, setSalesPointForm] = useState<FormMode<SalesPoint>>({ open: false });
   const [promotionForm, setPromotionForm] = useState<FormMode<Promotion>>({ open: false });
   const [notice, setNotice] = useState<Notice>();
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
+  const [expandedSettingsGroup, setExpandedSettingsGroup] = useState('empresa');
+  const [userSearch, setUserSearch] = useState('');
+  const [userRole, setUserRole] = useState('');
+  const [userPage, setUserPage] = useState(0);
   const currentCompanyId = isGlobalAdmin ? activeCompanyId ?? user?.companyId : user?.companyId;
   const currentCompanyName = companies.find((company) => company.id === currentCompanyId)?.name ?? currentCompanyId ?? '';
   const [erpIntegration, setErpIntegration] = useState<ErpIntegrationState>();
@@ -3790,10 +3796,61 @@ function SettingsPage() {
 
   const activeCompanies = companies.filter((x) => x.active);
   const userDialogCompanies = activeCompanies;
+  const settingsGroups: { id: string; title: string; items: { id: SettingsSection; label: string }[] }[] = [
+    { id: 'empresa', title: 'Empresa y acceso', items: [
+      ...(isAdmin ? [{ id: 'companies' as const, label: 'Empresas' }, { id: 'users' as const, label: 'Usuarios' }] : []),
+      ...(isGlobalAdmin ? [{ id: 'erp' as const, label: 'Conexión con el ERP' }] : [])
+    ] },
+    { id: 'ventas', title: 'Ventas y cotizaciones', items: [
+      { id: 'salesPoints' as const, label: 'Sedes y puntos de venta' },
+      { id: 'categories' as const, label: 'Categorías de productos' },
+      { id: 'concepts' as const, label: 'Conceptos de cotización' },
+      { id: 'promotions' as const, label: 'Promociones' }
+    ] },
+    ...(canManage ? [{ id: 'finanzas', title: 'Finanzas', items: [{ id: 'finance' as const, label: 'Configuración financiera' }] }] : [])
+  ].filter((group) => group.items.length > 0);
+  const selectedSettingsLabel = settingsSection === 'general' ? 'General'
+    : settingsGroups.flatMap((group) => group.items).find((item) => item.id === settingsSection)?.label ?? 'Configuración';
+  const normalizedUserSearch = userSearch.trim().toLocaleLowerCase('es');
+  const filteredUsers = users.filter((item) =>
+    (!userRole || item.roles.includes(userRole))
+    && (!normalizedUserSearch || [item.fullName, item.login, item.email,
+      companies.find((company) => company.id === item.companyId)?.name ?? '']
+      .some((value) => value.toLocaleLowerCase('es').includes(normalizedUserSearch))));
+  const userPageCount = Math.max(1, Math.ceil(filteredUsers.length / 10));
+  const visibleUsers = filteredUsers.slice(userPage * 10, (userPage + 1) * 10);
+
+  useEffect(() => { setUserPage(0); }, [userSearch, userRole]);
+  useEffect(() => { if (userPage >= userPageCount) setUserPage(userPageCount - 1); }, [userPage, userPageCount]);
 
   return <Stack spacing={3}>
     <Header title="Configuracion" onRefresh={() => { reloadCompanies(); reloadUsers(); reloadProductCategories(); reloadFinancialSettings(); reloadQuoteChargeConcepts(); reloadSalesPoints(); reloadPromotions(); void reloadErpIntegration(); }} />
-    <Card><CardContent><Grid container spacing={2}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '248px minmax(0, 1fr)' }, gap: 2, alignItems: 'start' }}>
+      <Card sx={{ position: { md: 'sticky' }, top: { md: 20 } }}><CardContent sx={{ p: 1.5 }}>
+        <Stack spacing={0.75}>
+          <Typography variant="overline" color="text.secondary" sx={{ px: 1 }}>Secciones</Typography>
+          <Button fullWidth variant={settingsSection === 'general' ? 'contained' : 'text'}
+            sx={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => setSettingsSection('general')}>General</Button>
+          {settingsGroups.map((group) => <Box key={group.id}>
+            <Button fullWidth onClick={() => setExpandedSettingsGroup((current) => current === group.id ? '' : group.id)}
+              endIcon={<ExpandMore sx={{ transform: expandedSettingsGroup === group.id ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />}
+              aria-expanded={expandedSettingsGroup === group.id}
+              sx={{ justifyContent: 'space-between', textAlign: 'left', color: 'text.primary', fontWeight: 800 }}>{group.title}</Button>
+            {expandedSettingsGroup === group.id && <Stack spacing={0.25} sx={{ pl: 1, pb: 1 }}>
+              {group.items.map((item) => <Button key={item.id} fullWidth size="small"
+                variant={settingsSection === item.id ? 'contained' : 'text'}
+                onClick={() => setSettingsSection(item.id)}
+                sx={{ justifyContent: 'flex-start', textAlign: 'left', fontWeight: settingsSection === item.id ? 800 : 500 }}>
+                {item.label}
+              </Button>)}
+            </Stack>}
+          </Box>)}
+        </Stack>
+      </CardContent></Card>
+      <Stack spacing={2} sx={{ minWidth: 0 }}>
+        <Box><Typography variant="h5" fontWeight={900}>{selectedSettingsLabel}</Typography>
+          <Typography color="text.secondary" fontSize={13}>Administra esta opción sin perder de vista el resto de la configuración.</Typography></Box>
+    {settingsSection === 'general' && <Card><CardContent><Grid container spacing={2}>
       <Grid item xs={12} md={6}><TextField fullWidth label="API URL" value={import.meta.env.VITE_API_URL ?? ''} InputProps={{ readOnly: true }} /></Grid>
       <Grid item xs={12} md={6}>{isGlobalAdmin
         ? <TextField fullWidth select label="Empresa activa" value={currentCompanyId ?? ''} onChange={(e) => setActiveCompanyId(e.target.value)}>
@@ -3802,8 +3859,9 @@ function SettingsPage() {
         : <TextField fullWidth label="Empresa activa" value={currentCompanyName} InputProps={{ readOnly: true }} />}
       </Grid>
       <Grid item xs={12}><Chip icon={<CheckCircle />} label={`Sesion activa: ${user?.fullName ?? user?.email} (${user?.roles.join(', ')})`} /></Grid>
-    </Grid></CardContent></Card>
-    {canManage && <Box>
+    </Grid></CardContent></Card>}
+    {settingsSection === 'finance' && canManage && <Card><CardContent><Stack spacing={2}>
+      <Typography variant="h6" fontWeight={800}>Parámetros financieros</Typography>
       <Button
         variant="outlined"
         startIcon={<Edit />}
@@ -3813,8 +3871,8 @@ function SettingsPage() {
         Configuracion financiera
       </Button>
       <StatusBar loading={loadingFinancialSettings} error={financialSettingsError} />
-    </Box>}
-    {isGlobalAdmin && <Card><CardContent><Stack spacing={2}>
+    </Stack></CardContent></Card>}
+    {settingsSection === 'erp' && isGlobalAdmin && <Card><CardContent><Stack spacing={2}>
       <Box>
         <Typography variant="h5" fontWeight={900}>Conexión con el ERP</Typography>
         <Typography color="text.secondary" fontSize={14}>Escoge una vez la empresa del ERP que recibirá los créditos aprobados de {currentCompanyName}.</Typography>
@@ -3836,7 +3894,7 @@ function SettingsPage() {
         <Button variant="outlined" onClick={() => void reloadErpIntegration()} disabled={erpLoading}>Comprobar</Button>
       </Stack>
     </Stack></CardContent></Card>}
-    <Card><CardContent>
+    {settingsSection === 'concepts' && <Card><CardContent>
       <Stack spacing={2}>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
           <Box>
@@ -3859,8 +3917,8 @@ function SettingsPage() {
           ])}
         />
       </Stack>
-    </CardContent></Card>
-    <Card><CardContent>
+    </CardContent></Card>}
+    {settingsSection === 'salesPoints' && <Card><CardContent>
       <Stack spacing={2}>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
           <Box>
@@ -3892,8 +3950,8 @@ function SettingsPage() {
           ])}
         />
       </Stack>
-    </CardContent></Card>
-    <Card><CardContent>
+    </CardContent></Card>}
+    {settingsSection === 'categories' && <Card><CardContent>
       <Stack spacing={2}>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
           <Box>
@@ -3915,9 +3973,9 @@ function SettingsPage() {
           ])}
         />
       </Stack>
-    </CardContent></Card>
+    </CardContent></Card>}
 
-    <Card><CardContent>
+    {settingsSection === 'promotions' && <Card><CardContent>
       <Stack spacing={2}>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
           <Box>
@@ -3940,8 +3998,8 @@ function SettingsPage() {
           ])}
         />
       </Stack>
-    </CardContent></Card>
-    {isAdmin && <>
+    </CardContent></Card>}
+    {settingsSection === 'companies' && isAdmin && <Card><CardContent><Stack spacing={2}>
       <Stack direction="row" justifyContent="space-between" alignItems="center">
         <Typography variant="h5" fontWeight={900}>Empresas</Typography>
         {isGlobalAdmin && <Button variant="contained" startIcon={<Add />} onClick={() => setCompanyForm({ open: true })}>Nueva empresa</Button>}
@@ -3964,15 +4022,28 @@ function SettingsPage() {
           <Actions onEdit={() => setCompanyForm({ open: true, item: c })} />
         ])}
       />
+    </Stack></CardContent></Card>}
+    {settingsSection === 'users' && isAdmin && <Card><CardContent><Stack spacing={2}>
       <Stack direction="row" justifyContent="space-between" alignItems="center">
         <Typography variant="h5" fontWeight={900}>Usuarios</Typography>
         <Button variant="contained" startIcon={<Add />} onClick={() => setUserForm({ open: true })}>Nuevo usuario</Button>
       </Stack>
       <StatusBar loading={loadingUsers} error={usersError} />
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+        <TextField fullWidth label="Buscar usuario" placeholder="Nombre, usuario, correo o empresa"
+          value={userSearch} onChange={(event) => setUserSearch(event.target.value)}
+          InputProps={{ startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> }} />
+        <TextField select label="Rol" value={userRole} onChange={(event) => setUserRole(event.target.value)}
+          sx={{ minWidth: { sm: 190 } }}>
+          <MenuItem value="">Todos los roles</MenuItem>
+          {[...new Set(users.flatMap((item) => item.roles))].sort().map((role) => <MenuItem key={role} value={role}>{role}</MenuItem>)}
+        </TextField>
+      </Stack>
+      <Typography fontSize={13} color="text.secondary">{filteredUsers.length} {filteredUsers.length === 1 ? 'usuario encontrado' : 'usuarios encontrados'}</Typography>
       <EntityTable
         headers={['Nombre', 'Usuario', 'Email', 'Empresa', 'Roles', 'Acciones']}
-        empty="No hay usuarios registrados"
-        rows={users.map((u) => [
+        empty={userSearch || userRole ? 'No hay usuarios que coincidan con la búsqueda' : 'No hay usuarios registrados'}
+        rows={visibleUsers.map((u) => [
           <Typography fontWeight={700} sx={{ wordBreak: 'normal', overflowWrap: 'normal' }}>{u.fullName}</Typography>,
           u.login,
           u.email,
@@ -3981,7 +4052,14 @@ function SettingsPage() {
           <Actions onEdit={() => setUserForm({ open: true, item: u })} />
         ])}
       />
-    </>}
+      {userPageCount > 1 && <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={1}>
+        <Button size="small" variant="outlined" disabled={userPage === 0} onClick={() => setUserPage((page) => page - 1)}>Anterior</Button>
+        <Typography fontSize={13}>Página {userPage + 1} de {userPageCount}</Typography>
+        <Button size="small" variant="outlined" disabled={userPage + 1 >= userPageCount} onClick={() => setUserPage((page) => page + 1)}>Siguiente</Button>
+      </Stack>}
+    </Stack></CardContent></Card>}
+      </Stack>
+    </Box>
     <CompanyDialog form={companyForm} onClose={() => setCompanyForm({ open: false })} onSave={saveCompany} />
     <SalesPointDialog form={salesPointForm} onClose={() => setSalesPointForm({ open: false })} onSave={saveSalesPoint} />
     <ProductCategoryDialog form={productCategoryForm} onClose={() => setProductCategoryForm({ open: false })} onSave={saveProductCategory} />
