@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Badge, Box, Button, Divider, IconButton, Paper, Popover, Snackbar, Stack, Switch, Tooltip, Typography } from '@mui/material';
+import { Alert, Badge, Box, Button, ButtonBase, Divider, IconButton, Popover, Snackbar, Stack, Switch, Tooltip, Typography } from '@mui/material';
 import NotificationsNone from '@mui/icons-material/NotificationsNone';
 import { useNavigate } from 'react-router-dom';
 import { api } from './api';
 import { useAuthStore } from './store';
+import { uiBorder, uiMint, uiPrimary, uiSoft, uiSurface } from './designTokens';
 
 type InternalNotification = {
   id: string;
@@ -140,7 +141,7 @@ export function NotificationCenter() {
   return canManage ? <>
     <Tooltip title="Avisos de solicitudes">
       <IconButton aria-label={`Avisos de solicitudes: ${unreadCount} sin leer`} onClick={(event) => setAnchor(event.currentTarget)}
-        sx={{ border: '1px solid #d9e2ec', bgcolor: '#fff' }}>
+        sx={{ border: `1px solid ${uiBorder}`, bgcolor: uiSurface }}>
         <Badge badgeContent={unreadCount} color="error" max={99}><NotificationsNone /></Badge>
       </IconButton>
     </Tooltip>
@@ -158,15 +159,16 @@ export function NotificationCenter() {
       <Divider />
       <Box sx={{ maxHeight: '55vh', overflowY: 'auto' }}>
         {!rows.length && <Typography color="text.secondary" sx={{ p: 2 }}>No hay avisos todavía.</Typography>}
-        {rows.map((row) => <Paper key={row.id} square elevation={0} onClick={() => { void openApplication(row); }}
-          sx={{ px: 2, py: 1.4, cursor: 'pointer', bgcolor: row.readAt ? '#fff' : '#eaf7fb', borderBottom: '1px solid #e2e8f0', '&:hover': { bgcolor: '#f1f5f9' } }}>
+        {rows.map((row) => <ButtonBase key={row.id} onClick={() => { void openApplication(row); }}
+          sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2, py: 1.4, bgcolor: row.readAt ? uiSurface : uiMint,
+            borderBottom: `1px solid ${uiBorder}`, '&:hover': { bgcolor: row.readAt ? uiSoft : uiMint }, '&.Mui-focusVisible': { outlineOffset: -2 } }}>
           <Stack direction="row" justifyContent="space-between" gap={1}>
             <Typography fontSize={13} fontWeight={row.readAt ? 700 : 900}>{row.title}</Typography>
-            {!row.readAt && <Box sx={{ width: 8, height: 8, bgcolor: '#155e75', borderRadius: '50%', mt: .5, flexShrink: 0 }} />}
+            {!row.readAt && <Box sx={{ width: 8, height: 8, bgcolor: uiPrimary, borderRadius: '50%', mt: .5, flexShrink: 0 }} />}
           </Stack>
           <Typography fontSize={12.5} color="text.secondary">{row.message}</Typography>
           <Typography fontSize={11} color="text.secondary" sx={{ mt: .5 }}>{new Date(row.createdAt).toLocaleString('es-CO')}</Typography>
-        </Paper>)}
+        </ButtonBase>)}
       </Box>
     </Popover>
     <Snackbar open={!!toast} autoHideDuration={7000} onClose={() => setToast(null)} anchorOrigin={{ vertical: 'top', horizontal: 'right' }}>

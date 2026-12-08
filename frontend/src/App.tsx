@@ -4,7 +4,7 @@ import {
   Alert, AppBar, Autocomplete, Box, Button, Card, CardContent, Checkbox, Chip, CssBaseline, Dialog, DialogActions,
   DialogContent, DialogTitle, Divider, Drawer, Grid, IconButton, LinearProgress, MenuItem,
   FormControlLabel, Paper, Snackbar, Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, InputAdornment,
-  ThemeProvider, Toolbar, Tooltip, Typography, createTheme, useMediaQuery, useTheme
+  ThemeProvider, Toolbar, Tooltip, Typography, createTheme, alpha, useMediaQuery, useTheme
 } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import DashboardIcon from '@mui/icons-material/Dashboard';
@@ -48,6 +48,8 @@ import { CompactRecordsTable } from './CompactRecordsTable';
 import { CreditFormDetailsFields, type CreditFormDetails } from './CreditFormDetailsFields';
 import { NotificationCenter } from './NotificationCenter';
 import { CommercialReportsPdfPage } from './CommercialReportsPdfPage';
+import { PageHeader as Header } from './PageHeader';
+import { uiAccent, uiBorder, uiCardShadow, uiForest, uiHeroGradient, uiHeroText, uiInk, uiMint, uiMintBorder, uiMuted, uiPage, uiPrimary, uiPrimaryDark, uiSoft, uiSurface } from './designTokens';
 import { useAuthStore } from './store';
 import { Activity, ColombianIdentityLookup, CollectionOrder, CommercialInventory, CommercialInventorySummary, CommercialReports, Company, CreditApplication, CreditCoDebtor, CreditDocument, Customer, Customer360, CustomerAiAnalysis, CustomerTimelineItem, Dashboard, Deal, DealStage, ErpIntegrationState, ExternalInventoryItem, ExternalInventoryWarehouse, FinancialSettings, Lead, LoginAccessReport, MotorcycleDelivery, Procedure, Product, ProductCategory, ProductPhoto, Promotion, Quote, QuoteChargeConcept, QuoteSalesPoint, QuoteSimulationResult, SalesPoint, SalesPointRate, User } from './types';
 
@@ -60,22 +62,13 @@ const companyLogoWidth = 320;
 const companyLogoHeight = 160;
 const companyLogoMaxBytes = 1_000_000;
 const deliveryPhotoMaxBytes = 1_000_000;
-const uiBorder = '#d9e2ec';
-const uiSurface = '#ffffff';
-const uiMuted = '#5b6472';
-const uiSidebar = '#ffffff';
-const uiSidebarSoft = '#f1f5f9';
-const uiPrimary = '#155e75';
-const uiAccent = '#f59e0b';
-const uiPage = '#f4f7fb';
-
 const theme = createTheme({
   palette: {
     mode: 'light',
-    primary: { main: uiPrimary, dark: '#0e4a5f' },
-    secondary: { main: uiAccent, dark: '#b45309' },
+    primary: { main: uiPrimary, dark: uiPrimaryDark, light: '#338370', contrastText: '#fff' },
+    secondary: { main: uiAccent, dark: '#d78c0a', contrastText: uiForest },
     background: { default: uiPage, paper: uiSurface },
-    text: { primary: '#101828', secondary: uiMuted },
+    text: { primary: uiInk, secondary: uiMuted },
     divider: uiBorder,
     success: { main: '#15803d' },
     warning: { main: '#b45309' }
@@ -83,18 +76,21 @@ const theme = createTheme({
   shape: { borderRadius: 8 },
   typography: {
     fontFamily: '"Inter", "Segoe UI", Arial, sans-serif',
-    button: { textTransform: 'none', fontWeight: 800 },
+    button: { textTransform: 'none', fontWeight: 750 },
     h4: { letterSpacing: 0 },
     h5: { letterSpacing: 0 },
     h6: { letterSpacing: 0 }
   },
   components: {
+    MuiButtonBase: {
+      styleOverrides: { root: { '&.Mui-focusVisible': { outline: `2px solid ${uiPrimary}`, outlineOffset: 2 } } }
+    },
     MuiCard: {
       styleOverrides: {
         root: {
           border: `1px solid ${uiBorder}`,
           borderRadius: 8,
-          boxShadow: '0 10px 30px rgba(15, 23, 42, .055)',
+          boxShadow: uiCardShadow,
           backgroundImage: 'none',
           overflow: 'hidden'
         }
@@ -118,46 +114,28 @@ const theme = createTheme({
           lineHeight: 1.15
         },
         containedPrimary: {
-          boxShadow: '0 10px 22px rgba(21, 94, 117, .22)'
+          boxShadow: '0 2px 6px rgba(11, 46, 40, .16)'
         },
         outlined: {
-          backgroundColor: '#fff'
+          backgroundColor: '#fff',
+          '&:hover': { backgroundColor: uiSoft }
         }
       }
     },
-    MuiTextField: {
-      defaultProps: {
-        size: 'small'
-      },
+    MuiTextField: { defaultProps: { size: 'small' } },
+    MuiOutlinedInput: {
       styleOverrides: {
-        root: {
-          '& .MuiOutlinedInput-root': {
-            backgroundColor: '#fff',
-            borderRadius: 10,
-            transition: 'box-shadow .16s ease, border-color .16s ease',
-            '& fieldset': {
-              borderColor: '#cfd9e5'
-            },
-            '&:hover fieldset': {
-              borderColor: '#8fb9c4'
-            },
-            '&.Mui-focused': {
-              boxShadow: '0 0 0 3px rgba(21, 94, 117, .10)'
-            },
-            '&.Mui-focused fieldset': {
-              borderColor: uiPrimary
-            }
-          },
-          '& .MuiInputLabel-root': {
-            fontWeight: 700,
-            color: '#64748b'
-          },
-          '& .MuiFormHelperText-root': {
-            marginLeft: 0
-          }
+        root: { backgroundColor: uiSurface, borderRadius: 8,
+          transition: 'box-shadow .16s ease',
+          '& .MuiOutlinedInput-notchedOutline': { borderColor: '#b6c9be' },
+          '&:hover:not(.Mui-error, .Mui-disabled) .MuiOutlinedInput-notchedOutline': { borderColor: '#719987' },
+          '&.Mui-focused:not(.Mui-error)': { boxShadow: `0 0 0 3px ${alpha(uiPrimary, .13)}` },
+          '&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline': { borderColor: uiPrimary }
         }
       }
     },
+    MuiInputLabel: { styleOverrides: { root: { fontWeight: 650 } } },
+    MuiFormHelperText: { styleOverrides: { root: { marginLeft: 0 } } },
     MuiTableCell: {
       styleOverrides: {
         root: {
@@ -165,9 +143,10 @@ const theme = createTheme({
           fontSize: 13.5
         },
         head: {
-          color: '#243041',
-          backgroundColor: '#f7fafc',
-          fontSize: 11.5
+          color: uiPrimaryDark,
+          backgroundColor: uiMint,
+          fontSize: 12,
+          fontWeight: 750
         }
       }
     },
@@ -175,12 +154,17 @@ const theme = createTheme({
       styleOverrides: {
         paper: {
           borderRadius: 14,
-          boxShadow: '0 30px 90px rgba(15, 23, 42, .24)',
+          boxShadow: '0 20px 70px rgba(11, 46, 40, .22)',
           border: `1px solid ${uiBorder}`,
           maxHeight: 'calc(100dvh - 32px)'
-        }
+        },
+        paperFullScreen: { maxHeight: '100dvh', borderRadius: 0, border: 0 }
       }
     },
+    MuiDialogTitle: { styleOverrides: { root: { fontWeight: 800, borderBottom: `1px solid ${uiBorder}`, backgroundColor: uiSoft } } },
+    MuiDialogActions: { styleOverrides: { root: { borderTop: `1px solid ${uiBorder}`, padding: '12px 18px', flexWrap: 'wrap', rowGap: 6 } } },
+    MuiTabs: { styleOverrides: { indicator: { height: 3, borderRadius: '3px 3px 0 0' } } },
+    MuiTab: { styleOverrides: { root: { textTransform: 'none', fontWeight: 750 } } },
     MuiChip: {
       styleOverrides: {
         root: {
@@ -209,27 +193,27 @@ const navGroups: NavGroup[] = [
   },
   {
     key: 'credito',
-    label: 'Credito',
+    label: 'Crédito',
     icon: <Assignment />,
     items: [
-      { to: '/tablero-creditos', label: 'Tablero de creditos', icon: <ViewKanban />, managerOnly: true },
-      { to: '/solicitudes-credito', label: 'Solicitudes', icon: <Assignment /> },
-      { to: '/ordenes-recaudo', label: 'Ordenes recaudo', icon: <ReceiptLong /> }
+      { to: '/tablero-creditos', label: 'Tablero de créditos', icon: <ViewKanban />, managerOnly: true },
+      { to: '/solicitudes-credito', label: 'Solicitudes de crédito', icon: <Assignment /> },
+      { to: '/ordenes-recaudo', label: 'Órdenes de recaudo', icon: <ReceiptLong /> }
     ]
   },
   {
     key: 'operacion',
-    label: 'Operacion',
+    label: 'Operación',
     icon: <LocalShipping />,
     items: [
       { to: '/inventario', label: 'Inventario', icon: <Inventory2 /> },
-      { to: '/tramites', label: 'Tramites', icon: <Assignment /> },
+      { to: '/tramites', label: 'Trámites', icon: <Assignment /> },
       { to: '/entregas', label: 'Entregas', icon: <LocalShipping /> }
     ]
   },
   {
     key: 'catalogos',
-    label: 'Catalogos',
+    label: 'Catálogos',
     icon: <Inventory2 />,
     items: [
       { to: '/productos', label: 'Productos', icon: <Inventory2 /> }
@@ -241,15 +225,15 @@ const navGroups: NavGroup[] = [
     icon: <Assessment />,
     items: [
       { to: '/reportes', label: 'Reportes comerciales', icon: <Assessment /> },
-      { to: '/ingresos', label: 'Ingresos usuarios', icon: <Assessment /> }
+      { to: '/ingresos', label: 'Ingresos de usuarios', icon: <Assessment /> }
     ]
   },
   {
     key: 'administracion',
-    label: 'Administracion',
+    label: 'Administración',
     icon: <Settings />,
     items: [
-      { to: '/configuracion', label: 'Configuracion', icon: <Settings /> }
+      { to: '/configuracion', label: 'Configuración', icon: <Settings /> }
     ]
   }
 ];
@@ -383,6 +367,8 @@ function Layout() {
   const muiTheme = useTheme();
   const isDesktop = useMediaQuery(muiTheme.breakpoints.up('md'));
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [moduleSearchOpen, setModuleSearchOpen] = useState(false);
+  const [moduleSearch, setModuleSearch] = useState('');
   const canManageCredit = user?.roles.some((role) => role === 'Administrador' || role === 'Supervisor' || role === 'Aprobador de créditos') ?? false;
   const isCreditApproverOnly = user?.roles.includes('Aprobador de créditos') && !user.roles.some((role) => role === 'Administrador' || role === 'Supervisor' || role === 'Vendedor');
   const visibleNavGroups = useMemo(() => (isCreditApproverOnly ? navGroups.filter((group) => group.key === 'credito') : navGroups).map((group) => ({ ...group, items: group.items
@@ -390,12 +376,19 @@ function Layout() {
     .filter((item) => !isCreditApproverOnly || item.to === '/tablero-creditos' || item.to === '/solicitudes-credito')
     .map((item) => item.to === '/' ? { ...item, label: canManageCredit ? 'Tablero del equipo' : 'Mi trabajo' } : item)
   })), [canManageCredit, isCreditApproverOnly]);
-  const activeGroupKey = visibleNavGroups.find((group) => isNavGroupActive(group, location.pathname))?.key ?? 'comercial';
+  const activeGroup = visibleNavGroups.find((group) => isNavGroupActive(group, location.pathname));
+  const activeItem = activeGroup?.items.find((item) => isNavItemActive(item, location.pathname));
+  const activeGroupKey = activeGroup?.key ?? 'comercial';
+  const moduleMatches = visibleNavGroups.flatMap((group) => group.items
+    .filter((item) => !item.locked && normalizeSearch(`${item.label} ${group.label}`).includes(normalizeSearch(moduleSearch)))
+    .map((item) => ({ ...item, group: group.label })));
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => Object.fromEntries(visibleNavGroups.map((group) => [group.key, group.key === activeGroupKey])));
   useEffect(() => {
     setOpenGroups((current) => ({ ...current, [activeGroupKey]: true }));
   }, [activeGroupKey]);
   const closeMobileNav = () => setMobileOpen(false);
+  const openModuleSearch = () => { setModuleSearch(''); setModuleSearchOpen(true); };
+  const goToModule = (to: string) => { setModuleSearchOpen(false); closeMobileNav(); navigate(to); };
   const navButtonSx = (active = false) => ({
     justifyContent: 'flex-start',
     my: .18,
@@ -403,7 +396,7 @@ function Layout() {
     px: 1.35,
     py: 1,
     minHeight: 42,
-    color: '#475569',
+    color: uiMuted,
     borderRadius: 2,
     fontWeight: 800,
     fontSize: 13.5,
@@ -412,10 +405,10 @@ function Layout() {
     ...(active ? {
       bgcolor: uiPrimary,
       color: '#fff',
-      boxShadow: '0 12px 26px rgba(21, 94, 117, .22)'
+      boxShadow: 'inset 3px 0 0 #f2ba52'
     } : {}),
     '&:hover': {
-      bgcolor: active ? uiPrimary : '#e8f5f7',
+      bgcolor: active ? uiPrimaryDark : uiMint,
       color: active ? '#fff' : uiPrimary
     }
   });
@@ -426,38 +419,38 @@ function Layout() {
     py: .95,
     minHeight: 40,
     borderRadius: 2,
-    color: active ? uiPrimary : '#334155',
-    bgcolor: active ? '#ecfeff' : 'transparent',
-    border: active ? '1px solid #bae6fd' : '1px solid transparent',
+    color: active ? uiPrimaryDark : uiInk,
+    bgcolor: active ? uiMint : 'transparent',
+    border: `1px solid ${active ? uiMintBorder : 'transparent'}`,
     fontWeight: 900,
     textAlign: 'left',
     '& .MuiButton-startIcon': { color: 'inherit', minWidth: 26 },
     '& .MuiButton-endIcon': { ml: 'auto', color: 'inherit' },
-    '&:hover': { bgcolor: '#f1f9fb', color: uiPrimary }
+    '&:hover': { bgcolor: uiMint, color: uiPrimaryDark }
   });
   const drawerContent = <>
     <Toolbar sx={{ px: 2, minHeight: 92 }}>
-      <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0, width: '100%', p: 1.25, borderRadius: 2, bgcolor: '#ecfeff', border: '1px solid #bae6fd' }}>
+      <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0, width: '100%', p: 1.25, borderRadius: 2, background: uiHeroGradient }}>
         <Box sx={{
           width: 42,
           height: 42,
           borderRadius: 2.2,
           display: 'grid',
           placeItems: 'center',
-          background: 'linear-gradient(135deg, #155e75 0%, #0e9384 100%)',
+          bgcolor: 'rgba(255,255,255,.13)',
+          border: '1px solid rgba(255,255,255,.20)',
           color: '#fff',
           fontWeight: 900,
-          fontSize: 20,
-          boxShadow: '0 16px 32px rgba(14, 147, 132, .28)'
+          fontSize: 20, flexShrink: 0
         }}>E</Box>
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h6" fontWeight={900} color="#0f172a" noWrap>EnMarcha CRM</Typography>
-          <Typography variant="caption" color="#64748b" noWrap>Gestion comercial SaaS</Typography>
+          <Typography fontSize={16} fontWeight={850} color="#fff" noWrap>EnMarcha CRM</Typography>
+          <Typography variant="caption" color={uiHeroText} noWrap>Gestión comercial y crédito</Typography>
         </Box>
       </Stack>
     </Toolbar>
-    <Divider sx={{ borderColor: '#e2e8f0' }} />
-    <Stack sx={{ px: 1.1, py: 1.35, flex: 1, overflowY: 'auto' }}>
+    <Divider />
+    <Stack component="nav" aria-label="Menú principal" sx={{ px: 1.1, py: 1.35, flex: 1, overflowY: 'auto' }}>
       {visibleNavGroups.map((group) => {
         const active = isNavGroupActive(group, location.pathname);
         const open = openGroups[group.key] ?? false;
@@ -465,12 +458,13 @@ function Layout() {
           <Button
             startIcon={group.icon}
             endIcon={open ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
+            aria-expanded={open}
             onClick={() => setOpenGroups((current) => ({ ...current, [group.key]: !open }))}
             sx={navGroupSx(active)}
           >
             {group.label}
           </Button>
-          {open && <Stack sx={{ mt: .25, ml: 1.1, pl: .9, borderLeft: `1px solid ${active ? '#bae6fd' : '#e2e8f0'}` }}>
+          {open && <Stack sx={{ mt: .25, ml: 1.1, pl: .9, borderLeft: `1px solid ${active ? uiMintBorder : uiBorder}` }}>
             {group.items.map((item) => {
               const itemActive = isNavItemActive(item, location.pathname);
               return item.locked ? (
@@ -482,7 +476,7 @@ function Layout() {
                   </span>
                 </Tooltip>
               ) : (
-                <Button key={item.to} component={NavLink} to={item.to} startIcon={item.icon} onClick={closeMobileNav} sx={navButtonSx(itemActive)}>
+                <Button key={item.to} component={NavLink} end={item.to === '/'} to={item.to} startIcon={item.icon} onClick={closeMobileNav} sx={navButtonSx(itemActive)}>
                   {item.label}
                 </Button>
               );
@@ -491,41 +485,41 @@ function Layout() {
         </Box>;
       })}
     </Stack>
-    <Box sx={{ m: 1.5, p: 1.5, borderRadius: 2, bgcolor: uiSidebarSoft, border: '1px solid #e2e8f0' }}>
-      <Typography variant="caption" color="#64748b">Sesion activa</Typography>
-      <Typography color="#0f172a" fontWeight={800} fontSize={13} noWrap>{user?.fullName || user?.email || 'Usuario'}</Typography>
-      <Typography color="#64748b" fontSize={12} noWrap>{user?.roles.join(', ')}</Typography>
+    <Box sx={{ m: 1.5, p: 1.5, borderRadius: 2, bgcolor: uiSoft, border: `1px solid ${uiBorder}` }}>
+      <Typography variant="caption" color="text.secondary">Sesión activa</Typography>
+      <Typography fontWeight={800} fontSize={13} noWrap>{user?.fullName || user?.email || 'Usuario'}</Typography>
+      <Typography color="text.secondary" fontSize={12} noWrap>{user?.roles.join(', ')}</Typography>
     </Box>
   </>;
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', width: '100%', overflowX: 'hidden', bgcolor: 'background.default' }}>
+    <Box sx={{ display: 'flex', minHeight: '100vh', width: '100%', bgcolor: 'background.default' }}>
       <Drawer
         variant={isDesktop ? 'permanent' : 'temporary'}
         open={isDesktop || mobileOpen}
         onClose={closeMobileNav}
         ModalProps={{ keepMounted: true }}
-        PaperProps={{ sx: { width: { xs: 'min(88vw, 272px)', md: drawerWidth }, borderRight: `1px solid ${uiBorder}`, bgcolor: uiSidebar, color: '#0f172a' } }}
+        PaperProps={{ sx: { width: { xs: 'min(88vw, 272px)', md: drawerWidth }, borderRadius: 0, borderRight: `1px solid ${uiBorder}`, bgcolor: uiSurface, color: uiInk } }}
       >
         {drawerContent}
       </Drawer>
       <Box sx={{ flex: 1, minWidth: 0, ml: { xs: 0, md: `${drawerWidth}px` } }}>
-        <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: `1px solid ${uiBorder}`, bgcolor: 'rgba(255, 255, 255, .92)', backdropFilter: 'blur(16px)' }}>
-          <Toolbar sx={{ justifyContent: 'space-between', gap: 1.25, minHeight: { xs: 60, sm: 68, md: 72 }, px: { xs: 1, sm: 2.5, md: 3 } }}>
+        <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: `1px solid ${uiBorder}`, borderRadius: 0, bgcolor: uiSurface }}>
+          <Toolbar sx={{ justifyContent: 'space-between', gap: 1, minHeight: { xs: 58, sm: 64 }, px: { xs: 1.5, sm: 2.5, md: 3 } }}>
             <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0 }}>
-              {!isDesktop && <IconButton aria-label="Abrir menu" edge="start" onClick={() => setMobileOpen(true)}><Menu /></IconButton>}
+              {!isDesktop && <IconButton aria-label="Abrir menú" aria-expanded={mobileOpen} edge="start" onClick={() => setMobileOpen(true)}><Menu /></IconButton>}
               <Box sx={{ minWidth: 0 }}>
-                <Typography fontWeight={900} noWrap>{user?.fullName ?? 'Equipo comercial'}</Typography>
-                <Typography color="text.secondary" fontSize={13} noWrap sx={{ display: { xs: 'none', sm: 'block' } }}>Operacion comercial y credito</Typography>
+                {activeGroup && <Typography color="text.secondary" fontSize={11.5} noWrap sx={{ display: { xs: 'none', sm: 'block' } }}>{activeGroup.label}</Typography>}
+                <Typography fontWeight={800} fontSize={14} noWrap>{activeItem?.label ?? 'EnMarcha CRM'}</Typography>
               </Box>
             </Stack>
-            <Stack direction="row" alignItems="center" gap={1}>
+            <Stack direction="row" alignItems="center" gap={{ xs: .5, sm: 1 }}>
+              <Tooltip title="Buscar un módulo">
+                <IconButton aria-label="Buscar un módulo" size="small" onClick={openModuleSearch} sx={{ display: { xs: 'inline-flex', sm: 'none' } }}><Search /></IconButton>
+              </Tooltip>
+              <Button variant="outlined" size="small" startIcon={<Search />} onClick={openModuleSearch} sx={{ display: { xs: 'none', sm: 'inline-flex' }, borderColor: uiBorder }}>Buscar módulo</Button>
               <NotificationCenter />
-              <Box sx={{ display: { xs: 'none', sm: 'flex' }, alignItems: 'center', gap: 1, px: 1.5, py: .75, border: `1px solid ${uiBorder}`, borderRadius: 999, bgcolor: '#fff', boxShadow: '0 8px 22px rgba(15, 23, 42, .04)' }}>
-                <Search fontSize="small" sx={{ color: uiMuted }} />
-                <Typography variant="body2" color="text.secondary">CRM comercial</Typography>
-              </Box>
               <Tooltip title="Salir">
-                <IconButton aria-label="Salir" onClick={() => { logout(); navigate('/login'); }} sx={{ border: `1px solid ${uiBorder}`, bgcolor: '#fff', boxShadow: '0 8px 22px rgba(15, 23, 42, .05)' }}><Logout /></IconButton>
+                <IconButton aria-label="Salir" size="small" onClick={() => { logout(); navigate('/login'); }}><Logout /></IconButton>
               </Tooltip>
             </Stack>
           </Toolbar>
@@ -552,6 +546,23 @@ function Layout() {
           </Routes>
         </Box>
       </Box>
+      <Dialog open={moduleSearchOpen} onClose={() => setModuleSearchOpen(false)} maxWidth="sm" fullWidth aria-labelledby="module-search-title">
+        <DialogTitle id="module-search-title">Buscar un módulo</DialogTitle>
+        <DialogContent sx={{ pt: '14px !important' }}>
+          <Box component="form" onSubmit={(event) => { event.preventDefault(); if (moduleMatches.length) goToModule(moduleMatches[0].to); }}>
+            <TextField autoFocus fullWidth label="Nombre del módulo" placeholder="Ej. Cotizaciones" value={moduleSearch}
+              onChange={(event) => setModuleSearch(event.target.value)} autoComplete="off" />
+            <Stack sx={{ mt: 1.5 }}>
+              {moduleMatches.map((item) => <Button key={item.to} type="button" variant="text" startIcon={item.icon}
+                onClick={() => goToModule(item.to)} sx={{ justifyContent: 'flex-start', color: uiInk, textAlign: 'left', px: 1.25, py: 1, '&:hover': { bgcolor: uiMint } }}>
+                <Box><Typography fontSize={14} fontWeight={750}>{item.label}</Typography><Typography fontSize={12} color="text.secondary">{item.group}</Typography></Box>
+              </Button>)}
+              {!moduleMatches.length && <Typography color="text.secondary" sx={{ p: 1 }} role="status">No encontramos módulos con ese nombre.</Typography>}
+            </Stack>
+          </Box>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setModuleSearchOpen(false)}>Cerrar</Button></DialogActions>
+      </Dialog>
     </Box>
   );
 }
@@ -731,7 +742,7 @@ function DashboardPage() {
     </CardContent></Card>
     <Grid container spacing={2}>
       <Grid item xs={12} lg={7}>
-        <Card sx={{ height: '100%', background: 'linear-gradient(135deg, #0f172a 0%, #155e75 62%, #0f766e 100%)', color: '#fff' }}>
+        <Card sx={{ height: '100%', background: uiHeroGradient, color: '#fff' }}>
           <CardContent sx={{ p: { xs: 2, md: 3 } }}>
             <Stack spacing={2.25}>
               <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1.5}>
@@ -841,7 +852,7 @@ function DashboardMiniStat({ label, value, light = false, tone = 'default' }: { 
     minHeight: 86,
     borderRadius: 2,
     border: light ? `1px solid ${uiBorder}` : '1px solid rgba(255,255,255,.16)',
-    bgcolor: light ? '#fbfdff' : 'rgba(255,255,255,.10)'
+    bgcolor: light ? uiSoft : 'rgba(255,255,255,.10)'
   }}>
     <Typography fontSize={12} fontWeight={800} color={light ? 'text.secondary' : 'rgba(255,255,255,.72)'}>{label}</Typography>
     <Typography fontWeight={900} sx={{ color: light ? toneColor : '#fff', mt: .45, overflowWrap: 'anywhere' }}>{value}</Typography>
@@ -1026,10 +1037,10 @@ function Customer360Page() {
       sx={{
         overflow: 'hidden',
         border: 'none',
-        bgcolor: '#0f172a',
+        bgcolor: uiForest,
         color: '#fff',
-        background: 'linear-gradient(135deg, #155e75 0%, #0f766e 52%, #0f172a 100%)',
-        boxShadow: '0 24px 70px rgba(15,23,42,.18)'
+        background: uiHeroGradient,
+        boxShadow: uiCardShadow
       }}
     >
       <Box sx={{ p: { xs: 2.25, md: 3 }, background: 'linear-gradient(90deg, rgba(255,255,255,.12), transparent)' }}>
@@ -1160,7 +1171,7 @@ function Customer360Page() {
       <Grid item xs={12} lg={6}>
         <Card><CardContent>
           <Customer360SectionHeader title="Pipeline" subtitle="Negocios asociados" action={<Button size="small" onClick={() => navigate('/pipeline')}>Abrir pipeline</Button>} />
-          {primaryDeal && <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, bgcolor: '#f8fafc', border: `1px solid ${uiBorder}` }}>
+          {primaryDeal && <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, bgcolor: uiSoft, border: `1px solid ${uiBorder}` }}>
             <Stack direction="row" justifyContent="space-between" gap={1} alignItems="center">
               <Box sx={{ minWidth: 0 }}>
                 <Typography fontWeight={900} sx={{ overflowWrap: 'anywhere' }}>{primaryDeal.title}</Typography>
@@ -1664,7 +1675,7 @@ function QuotesPage() {
   };
 
   return <Stack spacing={3}>
-    <Header title="Cotizaciones" action="Nueva cotizacion" onAction={() => setForm({ open: true })} onRefresh={reload} />
+    <Header title="Cotizaciones" action="Nueva cotización" onAction={() => setForm({ open: true })} onRefresh={reload} />
     <StatusBar loading={loading} error={error} />
     <QuotesTable rows={rows} onPreview={setPreviewQuote} onFollowUp={setFollowUpQuote}
       currentUserEmail={currentUser?.email} showTeam={currentUser?.roles.some(role => role === 'Administrador' || role === 'Supervisor') ?? false}
@@ -1761,7 +1772,7 @@ function CreditWorkflowBoardPage() {
     .filter((entry): entry is { application: CreditApplication; task: { label: string; tab: 'estudio' | 'proceso' | 'acciones' } } => entry.task !== null && (canManagePostApproval || ![5, 7].includes(entry.application.status)));
 
   return <Stack spacing={2.5}>
-    <Header title="Tablero de solicitudes de credito" onRefresh={reload} />
+    <Header title="Tablero de créditos" onRefresh={reload} />
     <StatusBar loading={loading} error={error} />
     <Grid container spacing={1.5}>
       <Grid item xs={12} sm={6} lg={3}><Metric label="Total solicitudes" value={applications.length} /></Grid>
@@ -1808,7 +1819,7 @@ function CreditWorkflowBoardPage() {
     }}>
         {creditWorkflowColumns.map((column) => {
           const cards = visibleApplications.filter((application) => creditWorkflowColumn(application) === column.id);
-          return <Paper key={column.id} variant="outlined" sx={{ width: '100%', minWidth: 0, bgcolor: '#f8fafc', overflow: 'hidden' }}>
+          return <Paper key={column.id} variant="outlined" sx={{ width: '100%', minWidth: 0, bgcolor: uiSoft, overflow: 'hidden' }}>
             <Box sx={{ p: 1.5, borderTop: `4px solid ${column.color}`, borderBottom: `1px solid ${uiBorder}`, bgcolor: '#fff' }}>
               <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
                 <Stack direction="row" alignItems="center" gap={1}>
@@ -1818,15 +1829,15 @@ function CreditWorkflowBoardPage() {
                     <Typography color="text.secondary" fontSize={11}>{column.description}</Typography>
                   </Box>
                 </Stack>
-                <Chip size="small" label={cards.length} sx={{ bgcolor: '#eef2f6' }} />
+                <Chip size="small" label={cards.length} sx={{ bgcolor: uiMint, color: uiPrimaryDark }} />
               </Stack>
             </Box>
-            <Stack spacing={1} sx={{ p: 1, maxHeight: 440, minHeight: 145, overflowY: 'auto' }}>
+            <Stack spacing={1} sx={{ p: 1, maxHeight: { xs: 'none', sm: 440 }, minHeight: { xs: 'auto', sm: 145 }, overflowY: 'auto' }}>
               {cards.map((application) => {
                 const stageDate = new Date(creditWorkflowStageDate(application, column.id));
                 const days = Math.max(0, Math.floor((Date.now() - stageDate.getTime()) / 86400000));
                 const pending = application.documentationCompleted ? 0 : 1;
-                return <Card key={application.id} variant="outlined" sx={{ borderColor: pending ? '#f5c26b' : uiBorder, boxShadow: '0 5px 14px rgba(15, 23, 42, .05)' }}>
+                return <Card key={application.id} variant="outlined" sx={{ borderColor: pending ? '#f5c26b' : uiBorder, boxShadow: uiCardShadow }}>
                   <CardContent sx={{ p: '12px !important' }}>
                     <Stack spacing={1}>
                       <Stack direction="row" justifyContent="space-between" gap={1}>
@@ -2143,7 +2154,7 @@ function CreditApplicationsPage() {
   };
 
   return <Stack spacing={3}>
-    <Header title="Solicitudes de credito" action="Nueva solicitud" onAction={() => setForm({ open: true })} onRefresh={reload} />
+    <Header title="Solicitudes de crédito" action="Nueva solicitud" onAction={() => setForm({ open: true })} onRefresh={reload} />
     <StatusBar loading={loading} error={error} />
     <CompactRecordsTable label="Solicitudes de crédito" searchLabel="Buscar solicitud" placeholder="Solicitud, cliente, cédula, teléfono o producto"
       headers={[['Acciones', 165], ['Solicitud', 190], ['Estado', 165], ['Cliente', 250], ['Vendedor', 190], ['Punto de venta', 180], ['Identificación', 145], ['Teléfono', 140], ['Producto', 260], ['Valor', 150, 'right'], ['Cuota inicial', 150, 'right'], ['Referencias', 100], ['Pendientes', 420]]}
@@ -2717,7 +2728,7 @@ function CollectionOrdersPage() {
   };
 
   return <Stack spacing={3}>
-    <Header title="Ordenes de recaudo" action="Nueva orden" onAction={() => setForm({ open: true })} onRefresh={reload} />
+    <Header title="Órdenes de recaudo" action="Nueva orden" onAction={() => setForm({ open: true })} onRefresh={reload} />
     <StatusBar loading={loading} error={error} />
     <EntityTable
       headers={['Numero', 'Cliente', 'Solicitud', 'Conceptos', 'Total', 'Pagado', 'Saldo', 'Vence', 'Estado', 'Acciones']}
@@ -2833,7 +2844,7 @@ function ProceduresPage() {
   };
 
   return <Stack spacing={3}>
-    <Header title="Tramites" action="Nuevo tramite" onAction={() => setForm({ open: true })} onRefresh={reload} />
+    <Header title="Trámites" action="Nuevo trámite" onAction={() => setForm({ open: true })} onRefresh={reload} />
     <StatusBar loading={loading} error={error} />
     <EntityTable
       headers={['Numero', 'Cliente', 'Solicitud', 'Tipo', 'Sede', 'Fechas', 'Responsable', 'Estado', 'Notificacion', 'Acciones']}
@@ -3905,7 +3916,7 @@ function SettingsPage() {
   useEffect(() => { if (userPage >= userPageCount) setUserPage(userPageCount - 1); }, [userPage, userPageCount]);
 
   return <Stack spacing={3}>
-    <Header title="Configuracion" onRefresh={() => { reloadCompanies(); reloadUsers(); reloadProductCategories(); reloadFinancialSettings(); reloadQuoteChargeConcepts(); reloadSalesPoints(); reloadPromotions(); void reloadErpIntegration(); }} />
+    <Header title="Configuración" onRefresh={() => { reloadCompanies(); reloadUsers(); reloadProductCategories(); reloadFinancialSettings(); reloadQuoteChargeConcepts(); reloadSalesPoints(); reloadPromotions(); void reloadErpIntegration(); }} />
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '248px minmax(0, 1fr)' }, gap: 2, alignItems: 'start' }}>
       <Card sx={{ position: { md: 'sticky' }, top: { md: 20 } }}><CardContent sx={{ p: 1.5 }}>
         <Stack spacing={0.75}>
@@ -4320,7 +4331,7 @@ function SalesPointDialog({ form, onClose, onSave }: DialogProps<SalesPoint, typ
       <Grid container spacing={1.5}>
         <Grid item xs={12}><TextField fullWidth required label="Marca principal" value={v.mainBrand} onChange={(e) => set({ mainBrand: e.target.value })} /></Grid>
       </Grid>
-      <Paper variant="outlined" sx={{ p: 1.5, bgcolor: '#fbfdff' }}>
+      <Paper variant="outlined" sx={{ p: 1.5, bgcolor: uiSoft }}>
         <Stack spacing={1.25}>
           <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
             <Box><Typography variant="subtitle2" fontWeight={900} color="primary">Tasas disponibles en esta sede</Typography><Typography variant="caption" color="text.secondary">El asesor las seleccionara por nombre al crear la cotizacion.</Typography></Box>
@@ -4349,7 +4360,7 @@ function SalesPointDialog({ form, onClose, onSave }: DialogProps<SalesPoint, typ
         <Grid item xs={12} md={6}><TextField fullWidth label="Tramitador matricula" value={v.registrationAgent} onChange={(e) => set({ registrationAgent: e.target.value })} /></Grid>
         <Grid item xs={12}><TextField fullWidth multiline minRows={2} label="Condiciones comerciales para cotizacion" value={v.commercialTerms} onChange={(e) => set({ commercialTerms: e.target.value })} /></Grid>
       </Grid>
-      <Paper variant="outlined" sx={{ p: 1.5, bgcolor: '#fbfdff' }}>
+      <Paper variant="outlined" sx={{ p: 1.5, bgcolor: uiSoft }}>
         <Stack spacing={1.5}>
           <Typography variant="subtitle2" fontWeight={900} color="primary">Inventario externo de esta sede</Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} alignItems={{ xs: 'stretch', sm: 'center' }} justifyContent="space-between">
@@ -4699,7 +4710,7 @@ function ProductDialog({ form, categories, salesPoints, onClose, onSave, onChang
       };
       return <>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.2fr) minmax(0, 1fr)' }, gap: 2, alignItems: 'start', '& .MuiTextField-root': { width: '100%' } }}>
-      <Stack spacing={1.75} sx={{ p: 2, minWidth: 0, border: `1px solid ${uiBorder}`, borderRadius: 2, bgcolor: '#fbfdff' }}>
+      <Stack spacing={1.75} sx={{ p: 2, minWidth: 0, border: `1px solid ${uiBorder}`, borderRadius: 2, bgcolor: uiSoft }}>
       <SectionTitle title="Datos comerciales" />
       <FieldGrid columns={2}>
         <TextField fullWidth required label="Nombre del producto" value={v.name} onChange={(e) => set({ name: e.target.value })} />
@@ -4722,7 +4733,7 @@ function ProductDialog({ form, categories, salesPoints, onClose, onSave, onChang
       <TextField label="Descripcion comercial" value={v.description} onChange={(e) => set({ description: e.target.value })} multiline minRows={2} />
       <TextField select label="Estado" value={String(v.active)} onChange={(e) => set({ active: e.target.value === 'true' })}><MenuItem value="true">Activa</MenuItem><MenuItem value="false">Inactiva</MenuItem></TextField>
       </Stack>
-      <Stack spacing={1.75} sx={{ p: 2, minWidth: 0, border: `1px solid ${uiBorder}`, borderRadius: 2, bgcolor: '#f4f7fb' }}>
+      <Stack spacing={1.75} sx={{ p: 2, minWidth: 0, border: `1px solid ${uiBorder}`, borderRadius: 2, bgcolor: uiPage }}>
       <SectionTitle title="Ficha tecnica" />
       <FieldGrid columns={2}>
         <TextField fullWidth label="Cilindraje" type="number" value={v.engineCc} onChange={(e) => set({ engineCc: e.target.value })} />
@@ -4739,7 +4750,7 @@ function ProductDialog({ form, categories, salesPoints, onClose, onSave, onChang
       </FieldGrid>
       </Stack>
       </Box>
-      {usesSalesPointPrices && <Paper variant="outlined" sx={{ p: 2, bgcolor: '#f8fafc' }}>
+      {usesSalesPointPrices && <Paper variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
         <Stack spacing={1.5}>
           <Box>
             <SectionTitle title="Precios por sede" />
@@ -4927,7 +4938,7 @@ function ProductPhotosManager({ product, onChanged }: { product: Product; onChan
     }
   };
 
-  return <Paper variant="outlined" sx={{ p: 2, bgcolor: '#f8fafc' }}>
+  return <Paper variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
     <Stack spacing={1.5}>
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
         <Box>
@@ -5104,7 +5115,7 @@ function QuoteDialog({ form, products, productCategories, quoteChargeConcepts, s
           }}>Nueva cotizacion</Button>
         </Stack>
         <ConfirmDialog open={confirmNewQuote} title="Iniciar nueva cotizacion" text="Se borraran los datos sin guardar del cliente, productos, cuota inicial, cuota extra y observaciones. Se conservara la sede seleccionada. ¿Desea continuar?" confirmLabel="Limpiar y empezar" onClose={() => setConfirmNewQuote(false)} onConfirm={async () => resetQuote()} />
-        <Paper variant="outlined" sx={{ p: 2, bgcolor: '#fbfdff' }}>
+        <Paper variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
           <Stack spacing={2}>
             <Typography variant="subtitle1" fontWeight={900}>Datos del cliente</Typography>
             {identityNotice && <Alert severity={identityNotice.type === 'success' ? 'success' : identityNotice.type === 'info' ? 'info' : 'error'}>{identityNotice.text}</Alert>}
@@ -5176,7 +5187,7 @@ function QuoteDialog({ form, products, productCategories, quoteChargeConcepts, s
             const chargeValues = quoteChargeValues(item, activeChargeConcepts, selectedProduct);
             const chargeTotals = quoteChargeTotals({ ...item, chargeValues }, activeChargeConcepts, selectedProduct);
             const simulationItem = { ...item, chargeValues, insurance: chargeTotals.insurance, administrativeFees: chargeTotals.administrativeFees };
-            return <Paper key={index} variant="outlined" sx={{ p: 2, bgcolor: '#f8fafc' }}>
+            return <Paper key={index} variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
               <Stack spacing={1.5}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
                   <Typography fontWeight={900}>Articulo {index + 1}</Typography>
@@ -5361,7 +5372,7 @@ function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPoi
   };
 
   if (!isCash && !simulation) return <Paper variant="outlined" sx={{ p: 2 }}>{error ? <Alert severity="warning">{error}</Alert> : <><LinearProgress /><Typography>Calculando alternativas...</Typography></>}</Paper>;
-  return <Paper variant="outlined" sx={{ p: compact ? 1.25 : 2, bgcolor: compact ? '#ffffff' : '#f8fafc', height: '100%' }}>
+  return <Paper variant="outlined" sx={{ p: compact ? 1.25 : 2, bgcolor: compact ? uiSurface : uiSoft, height: '100%' }}>
     <Stack spacing={compact ? 0.75 : 1.5}>
       {loading && <LinearProgress />}
       {error && <Alert severity="warning">{error}</Alert>}
@@ -5504,7 +5515,7 @@ function QuotePdfPreviewDialog({ quote, onClose, onDownload }: { quote?: Quote; 
             height: { xs: '70vh', sm: '76vh' },
             border: '1px solid #d8e0e8',
             borderRadius: 1,
-            bgcolor: '#f8fafc'
+            bgcolor: uiSoft
           }}
         />}
       </Stack>
@@ -5646,7 +5657,7 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
             {group.phone}: {group.fields.map(field => field.label).join(' · ')}
           </Typography>)}
         </Alert>}
-        <Paper variant="outlined" sx={{ p: 2, bgcolor: '#fbfdff' }}>
+        <Paper variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
           <Stack spacing={2}>
             <Typography variant="subtitle1" fontWeight={900}>Origen y cliente</Typography>
             <FieldGrid columns={2}>
@@ -5723,7 +5734,7 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
           </Stack>
         </Paper>
 
-        <Paper variant="outlined" sx={{ p: 2, bgcolor: '#f8fafc' }}>
+        <Paper variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
           <Stack spacing={2}>
             <Typography variant="subtitle1" fontWeight={900}>Producto y credito</Typography>
             {selectedQuote && quotedItems.length > 1 && <Paper variant="outlined" sx={{ p: 1.5, bgcolor: 'white' }}>
@@ -5813,7 +5824,7 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
           <DialogTitle>Referencias personales del cliente</DialogTitle>
           <DialogContent>
             <Stack spacing={2} sx={{ pt: 1 }}>
-              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: '#fbfdff' }} aria-label="Referencia 1">
+              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: uiSoft }} aria-label="Referencia 1">
                 <Typography fontWeight={800} color="primary.main" sx={{ mb: 2 }}>Referencia 1</Typography>
               <FieldGrid columns={2}>
                 <TextField fullWidth required label="Nombre referencia 1" value={v.reference1Name} onChange={(e) => set({ reference1Name: e.target.value })} />
@@ -5822,7 +5833,7 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
                 <TextField fullWidth label="Dirección referencia 1" value={v.formDetails.reference1Address ?? ''} onChange={(e) => set({ formDetails: { ...v.formDetails, reference1Address: e.target.value } })} inputProps={{ maxLength: 500 }} />
               </FieldGrid>
               </Paper>
-              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: '#fbfdff' }} aria-label="Referencia 2">
+              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: uiSoft }} aria-label="Referencia 2">
                 <Typography fontWeight={800} color="primary.main" sx={{ mb: 2 }}>Referencia 2</Typography>
               <FieldGrid columns={2}>
                 <TextField fullWidth required label="Nombre referencia 2" value={v.reference2Name} onChange={(e) => set({ reference2Name: e.target.value })} />
@@ -5840,7 +5851,7 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
           <DialogTitle>Referencias de {selectedCoDebtor?.name}</DialogTitle>
           <DialogContent>
             <Stack spacing={2} sx={{ pt: 1 }}>
-              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: '#fbfdff' }} aria-label="Referencia 1">
+              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: uiSoft }} aria-label="Referencia 1">
                 <Typography fontWeight={800} color="primary.main" sx={{ mb: 2 }}>Referencia 1</Typography>
               <FieldGrid columns={2}>
                 <TextField fullWidth required label="Nombre referencia 1" value={selectedCoDebtor?.reference1Name ?? ''} onChange={(e) => typeof referenceDialog === 'number' && updateCoDebtor(referenceDialog, { reference1Name: e.target.value })} />
@@ -5849,7 +5860,7 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
                 <TextField fullWidth label="Dirección referencia 1" value={selectedCoDebtor?.formDetails?.reference1Address ?? ''} onChange={(e) => typeof referenceDialog === 'number' && updateCoDebtor(referenceDialog, { formDetails: { ...selectedCoDebtor?.formDetails, reference1Address: e.target.value } })} inputProps={{ maxLength: 500 }} />
               </FieldGrid>
               </Paper>
-              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: '#fbfdff' }} aria-label="Referencia 2">
+              <Paper component="section" variant="outlined" sx={{ p: 2, bgcolor: uiSoft }} aria-label="Referencia 2">
                 <Typography fontWeight={800} color="primary.main" sx={{ mb: 2 }}>Referencia 2</Typography>
               <FieldGrid columns={2}>
                 <TextField fullWidth required label="Nombre referencia 2" value={selectedCoDebtor?.reference2Name ?? ''} onChange={(e) => typeof referenceDialog === 'number' && updateCoDebtor(referenceDialog, { reference2Name: e.target.value })} />
@@ -5863,7 +5874,7 @@ function CreditApplicationDialog({ form, startingQuoteId, customers, products, p
           <DialogActions><Button variant="contained" onClick={() => setReferenceDialog(undefined)}>Listo</Button></DialogActions>
         </Dialog>
 
-        <Paper variant="outlined" sx={{ p: 2, bgcolor: '#f8fafc' }}>
+        <Paper variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
           <Stack spacing={2}>
             <Typography variant="subtitle1" fontWeight={900}>Gestion</Typography>
             <FieldGrid>
@@ -6179,7 +6190,7 @@ function RescheduleActivityDialog({ activity, onClose, onSave }: { activity?: Ac
             {timeOptions.map((time) => <MenuItem key={time} value={time}>{formatTimeLabel(time)}</MenuItem>)}
           </TextField>
         </FieldGrid>
-        {scheduledAt && <Paper variant="outlined" sx={{ p: 1.5, bgcolor: '#f8fafc' }}>
+        {scheduledAt && <Paper variant="outlined" sx={{ p: 1.5, bgcolor: uiSoft }}>
           <Typography variant="caption" color="text.secondary">Nueva programacion</Typography>
           <Typography fontWeight={800}>{formatLocalDateTime(scheduledAt)}</Typography>
         </Paper>}
@@ -6249,22 +6260,22 @@ function FormDialog<T extends Record<string, unknown>>({ title, open, initial, c
 
   return <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth={maxWidth} fullScreen={fullScreen} scroll="paper" sx={{ '& .MuiDialog-paper': { m: { xs: 0, sm: 2 }, width: { xs: '100%', sm: 'calc(100% - 32px)' }, overflowX: 'hidden' } }}>
     <DialogTitle sx={{ p: 0 }}>
-      <Box sx={{ px: { xs: 2, sm: 3 }, py: 2.25, color: '#fff', background: 'linear-gradient(135deg, #155e75 0%, #0f766e 72%, #334155 100%)' }}>
+      <Box sx={{ px: { xs: 2, sm: 3 }, py: 2, color: '#fff', background: uiHeroGradient }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1.5}>
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="h6" fontWeight={900} sx={{ color: '#fff', lineHeight: 1.15, overflowWrap: 'anywhere' }}>{title}</Typography>
-            <Typography fontSize={13} sx={{ color: 'rgba(255,255,255,.76)', mt: .35 }}>Complete la informacion y guarde los cambios.</Typography>
+            <Typography fontSize={13} component="span" sx={{ display: 'block', color: uiHeroText, mt: .35 }}>Completa la información y guarda los cambios.</Typography>
           </Box>
-          <IconButton onClick={onClose} disabled={saving} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,.12)', '&:hover': { bgcolor: 'rgba(255,255,255,.2)' } }}><Close /></IconButton>
+          <IconButton aria-label="Cerrar formulario" onClick={onClose} disabled={saving} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,.12)', '&:hover': { bgcolor: 'rgba(255,255,255,.2)' }, '&.Mui-focusVisible': { outlineColor: uiAccent } }}><Close /></IconButton>
         </Stack>
       </Box>
     </DialogTitle>
-    <DialogContent sx={{ px: { xs: 1.5, sm: 2.5 }, py: { xs: 1.5, sm: 2.25 }, bgcolor: '#f4f7fb', overflowX: 'hidden' }}>
-      <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 }, bgcolor: '#fff', borderColor: '#dbe4ee', minWidth: 0, overflowX: 'hidden' }}>
+    <DialogContent sx={{ px: { xs: 1.5, sm: 2.5 }, py: { xs: 1.5, sm: 2.25 }, bgcolor: uiPage, overflowX: 'hidden' }}>
+      <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 }, bgcolor: uiSurface, borderColor: uiBorder, minWidth: 0, overflowX: 'hidden' }}>
         <Stack spacing={1.75}>{error && <Alert severity="error">{error}</Alert>}{children(value, (patch) => setValue((prev) => ({ ...prev, ...patch })), { saving, reset: (next) => { if (!saveGuard.active) { setValue(next); setError(''); } } })}</Stack>
       </Paper>
     </DialogContent>
-    <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 1.75, flexWrap: 'wrap', borderTop: `1px solid ${uiBorder}`, bgcolor: '#fff', gap: 1, '& .MuiButton-root': { width: { xs: '100%', sm: 'auto' } } }}>
+    <DialogActions disableSpacing sx={{ px: { xs: 2, sm: 3 }, py: 1.5, flexWrap: 'wrap', bgcolor: uiSurface, gap: 1, '& .MuiButton-root': { flex: { xs: '1 0 auto', sm: '0 0 auto' } } }}>
       <Button onClick={onClose} disabled={saving} variant="outlined">Cancelar</Button>
       <Button variant="contained" onClick={save} disabled={saving}>{saving ? 'Guardando...' : 'Guardar'}</Button>
     </DialogActions>
@@ -6294,49 +6305,33 @@ function ConfirmDialog({ open, title, text, onClose, onConfirm, confirmLabel = '
   </Dialog>;
 }
 
-function Header({ title, action, onAction, onRefresh, secondaryAction }: { title: string; action?: string; onAction?: () => void; onRefresh?: () => void; secondaryAction?: { label: string; onClick: () => void } }) {
-  return <Box sx={{ p: { xs: 1.5, sm: 2.5 }, mb: .5, borderRadius: 2, color: '#fff', background: 'linear-gradient(135deg, #155e75 0%, #0f766e 58%, #334155 100%)', boxShadow: '0 18px 40px rgba(21, 94, 117, .18)' }}>
-  <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }} justifyContent="space-between" gap={1.5}>
-    <Box sx={{ pl: { xs: 1, sm: 1.5 }, borderLeft: `4px solid ${uiAccent}`, minWidth: 0 }}>
-      <Typography variant="h4" fontWeight={900} sx={{ fontSize: { xs: 22, sm: 30, md: 32 }, lineHeight: 1.12, color: '#fff', overflowWrap: 'anywhere' }}>{title}</Typography>
-      <Typography color="rgba(255,255,255,.78)" fontSize={{ xs: 12.5, sm: 14 }}>Panel de trabajo comercial</Typography>
-    </Box>
-    <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} sx={{ width: { xs: '100%', sm: 'auto' }, '& .MuiButton-root': { width: { xs: '100%', sm: 'auto' } } }}>
-      {onRefresh && <Button variant="outlined" onClick={onRefresh} sx={{ borderColor: 'rgba(255,255,255,.42)', color: '#fff', bgcolor: 'rgba(255,255,255,.08)', '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,.14)' } }}>Actualizar</Button>}
-      {secondaryAction && <Button variant="outlined" onClick={secondaryAction.onClick} sx={{ borderColor: 'rgba(255,255,255,.42)', color: '#fff', bgcolor: 'rgba(255,255,255,.08)', '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,.14)' } }}>{secondaryAction.label}</Button>}
-      {action && <Button variant="contained" color="secondary" startIcon={<Add />} onClick={onAction} sx={{ color: '#111827' }}>{action}</Button>}
-    </Stack>
-  </Stack>
-  </Box>;
-}
-
 function EntityTable({ headers, rows, empty, compact = false }: { headers: string[]; rows: ReactNode[][]; empty: string; compact?: boolean }) {
-  return <Card sx={{ width: '100%', overflow: 'hidden', borderColor: '#dbe4ee' }}>
-    <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }} justifyContent="space-between" gap={1} sx={{ px: 1.5, py: 1, bgcolor: '#fbfdff', borderBottom: `1px solid ${uiBorder}` }}>
-      <Typography fontWeight={900} color="#0f172a" fontSize={13}>{rows.length} registro{rows.length === 1 ? '' : 's'}</Typography>
-      <Typography color="text.secondary" fontSize={12}>Desplace horizontalmente si hay mas columnas.</Typography>
+  return <Card sx={{ width: '100%', overflow: 'hidden' }}>
+    <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }} justifyContent="space-between" gap={1} sx={{ px: 1.5, py: 1, bgcolor: uiSoft, borderBottom: `1px solid ${uiBorder}` }}>
+      <Typography fontWeight={800} fontSize={13}>{rows.length} registro{rows.length === 1 ? '' : 's'}</Typography>
+      <Typography color="text.secondary" fontSize={12}>Desliza para ver más columnas.</Typography>
     </Stack>
-    <TableContainer className="responsiveTableScroll" sx={{ width: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+    <TableContainer className="responsiveTableScroll" role="region" tabIndex={0} aria-label="Tabla de registros" sx={{ width: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
       <Table size="small" sx={{
         minWidth: tableMinWidth(headers, compact),
         tableLayout: 'fixed',
         borderCollapse: 'separate',
         borderSpacing: 0,
-        '& .MuiTableHead-root .MuiTableCell-root': { textTransform: 'uppercase', letterSpacing: 0, fontSize: compact ? 10.5 : 11, bgcolor: '#eef6f8', color: '#155e75' },
+        '& .MuiTableHead-root .MuiTableCell-root': { fontSize: compact ? 11.5 : 12, bgcolor: uiMint, color: uiPrimaryDark },
         ...(compact ? {
-          '& .MuiTableCell-root': { borderColor: '#e4ebf2', fontSize: 12.25 },
+          '& .MuiTableCell-root': { borderColor: uiBorder, fontSize: 12.25 },
           '& .MuiChip-root': { height: 22, fontSize: 11.25 },
           '& .MuiIconButton-root': { p: .45 },
           '& .MuiSvgIcon-root': { fontSize: 18 }
         } : {
-          '& .MuiTableCell-root': { borderColor: '#e4ebf2' },
+          '& .MuiTableCell-root': { borderColor: uiBorder },
           '& .MuiChip-root': { height: 24, fontSize: 11.5 },
           '& .MuiIconButton-root': { p: .55 },
           '& .MuiSvgIcon-root': { fontSize: 18 }
         })
       }}>
         <TableHead><TableRow>{headers.map((h, index) => <TableCell key={h} sx={{ ...tableColumnSx(h, compact), whiteSpace: 'nowrap', fontWeight: 900, py: compact ? .75 : .95, pl: index === 0 ? 2 : undefined }}>{h}</TableCell>)}</TableRow></TableHead>
-        <TableBody>{rows.length ? rows.map((row, i) => <TableRow key={i} sx={{ bgcolor: i % 2 === 0 ? '#fff' : '#fbfdff', transition: 'background-color .15s ease, box-shadow .15s ease', '&:hover': { bgcolor: '#eef9fb', boxShadow: 'inset 3px 0 0 #155e75' } }}>{row.map((c, j) => <TableCell key={j} sx={{ ...tableColumnSx(headers[j], compact), verticalAlign: 'middle', py: compact ? .55 : .85, pl: j === 0 ? 2 : undefined }}>{c ?? '-'}</TableCell>)}</TableRow>) : <TableRow><TableCell colSpan={headers.length}><EmptyState text={empty} /></TableCell></TableRow>}</TableBody>
+        <TableBody>{rows.length ? rows.map((row, i) => <TableRow key={i} sx={{ bgcolor: i % 2 === 0 ? uiSurface : uiSoft, '&:hover, &:focus-within': { bgcolor: uiMint } }}>{row.map((c, j) => <TableCell key={j} sx={{ ...tableColumnSx(headers[j], compact), verticalAlign: 'middle', py: compact ? .55 : .85, pl: j === 0 ? 2 : undefined }}>{c ?? '-'}</TableCell>)}</TableRow>) : <TableRow><TableCell colSpan={headers.length}><EmptyState text={empty} /></TableCell></TableRow>}</TableBody>
       </Table>
     </TableContainer>
   </Card>;
@@ -6345,8 +6340,8 @@ function EntityTable({ headers, rows, empty, compact = false }: { headers: strin
 function ReportTable({ headers, rows, empty }: { headers: string[]; rows: ReactNode[][]; empty: string }) {
   return <TableContainer className="responsiveTableScroll" sx={{ width: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch', border: `1px solid ${uiBorder}`, borderRadius: 2, bgcolor: '#fff', boxShadow: '0 10px 28px rgba(15, 23, 42, .045)' }}>
     <Table size="small" sx={{ minWidth: headers.length > 8 ? 1150 : 560, borderCollapse: 'separate', borderSpacing: 0 }}>
-      <TableHead><TableRow>{headers.map((h) => <TableCell key={h} sx={{ whiteSpace: 'nowrap', fontWeight: 900, py: .9, bgcolor: '#eef6f8', color: '#155e75', textTransform: 'uppercase', fontSize: 11 }}>{h}</TableCell>)}</TableRow></TableHead>
-      <TableBody>{rows.length ? rows.map((row, i) => <TableRow key={i} sx={{ bgcolor: i % 2 === 0 ? '#fff' : '#fbfdff', '&:hover': { bgcolor: '#eef9fb' } }}>{row.map((c, j) => <TableCell key={j} sx={{ verticalAlign: 'top', py: .85 }}>{c ?? '-'}</TableCell>)}</TableRow>) : <TableRow><TableCell colSpan={headers.length}><EmptyState text={empty} /></TableCell></TableRow>}</TableBody>
+      <TableHead><TableRow>{headers.map((h) => <TableCell key={h} sx={{ whiteSpace: 'nowrap', py: .9 }}>{h}</TableCell>)}</TableRow></TableHead>
+      <TableBody>{rows.length ? rows.map((row, i) => <TableRow key={i} sx={{ bgcolor: i % 2 === 0 ? uiSurface : uiSoft, '&:hover, &:focus-within': { bgcolor: uiMint } }}>{row.map((c, j) => <TableCell key={j} sx={{ verticalAlign: 'top', py: .85 }}>{c ?? '-'}</TableCell>)}</TableRow>) : <TableRow><TableCell colSpan={headers.length}><EmptyState text={empty} /></TableCell></TableRow>}</TableBody>
     </Table>
   </TableContainer>;
 }
@@ -6473,7 +6468,7 @@ function Actions({ onView, onEdit, onDelete, onConvert, onDownload, onActivity, 
     bgcolor: '#fff',
     border: `1px solid ${uiBorder}`,
     boxShadow: '0 5px 12px rgba(15, 23, 42, .06)',
-    '&:hover': { bgcolor: '#eef6f8', borderColor: '#b6dbe3' }
+    '&:hover': { bgcolor: uiMint, borderColor: uiMintBorder }
   };
   return <Stack direction="row" gap={compact ? .45 : .55} sx={{ mt: compact ? .75 : 0, flexWrap: 'wrap', alignItems: 'center' }}>
     {onView && <Tooltip title="Ver cliente 360"><IconButton size="small" onClick={onView} sx={actionSx}><Visibility fontSize="small" /></IconButton></Tooltip>}
@@ -6851,7 +6846,7 @@ function timelineColor(tone: CustomerTimelineItem['tone']) {
   if (tone === 'success') return '#15803d';
   if (tone === 'warning') return '#b45309';
   if (tone === 'error') return '#b91c1c';
-  if (tone === 'info') return '#155e75';
+  if (tone === 'info') return uiPrimary;
   return '#64748b';
 }
 function timelineChipColor(tone: CustomerTimelineItem['tone']) {

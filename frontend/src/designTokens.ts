@@ -1,0 +1,15 @@
+export const uiBorder = '#d9e5dd';
+export const uiSurface = '#ffffff';
+export const uiMuted = '#486057';
+export const uiPrimary = '#155c4b';
+export const uiPrimaryDark = '#103c33';
+export const uiForest = '#0b2e28';
+export const uiPage = '#f3f7f4';
+export const uiMint = '#e7f3eb';
+export const uiMintBorder = '#bedacc';
+export const uiSoft = '#f7faf8';
+export const uiAccent = '#f59e0b';
+export const uiInk = '#182b25';
+export const uiHeroText = '#d6eddf';
+export const uiHeroGradient = `linear-gradient(125deg, ${uiForest}, #164f42 72%, #205d4a)`;
+export const uiCardShadow = '0 3px 14px rgba(11, 46, 40, .055)';

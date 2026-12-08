@@ -6,6 +6,8 @@ import { api } from './api';
 import { useAuthStore } from './store';
 import type { CommercialReports, Company } from './types';
 import type { CommercialReportKind } from './CommercialReportPdf';
+import { PageHeader } from './PageHeader';
+import { uiBorder } from './designTokens';
 
 const todayBogota = () => new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit'
@@ -72,10 +74,7 @@ export function CommercialReportsPdfPage() {
   };
 
   return <Stack spacing={2.5}>
-    <Box sx={{ p: 2.5, color: 'white', borderRadius: 2, background: 'linear-gradient(110deg, #155e75, #0f766e, #334155)' }}>
-      <Typography variant="h4" fontWeight={900}>Reportes comerciales</Typography>
-      <Typography fontSize={13}>Cada informe se genera como PDF independiente, listo para consultar e imprimir.</Typography>
-    </Box>
+    <PageHeader title="Reportes comerciales" subtitle="Genera, consulta e imprime cada informe por separado." />
     <Card><CardContent><Stack spacing={1.5}>
       <Typography variant="h6" fontWeight={900}>Periodo del reporte</Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
@@ -106,7 +105,7 @@ export function CommercialReportsPdfPage() {
         </Stack>
       </Stack>
       <Box component="iframe" ref={frame} src={pdfUrl} title={`PDF de ${reportTitle}`}
-        sx={{ width: '100%', height: { xs: 520, md: 780 }, border: '1px solid #d9e2ec', borderRadius: 1 }} />
+        sx={{ width: '100%', height: { xs: 520, md: 780 }, border: `1px solid ${uiBorder}`, borderRadius: 1 }} />
     </Stack></CardContent></Card>}
   </Stack>;
 }
