@@ -532,6 +532,8 @@ function Layout() {
             <Route path="/clientes" element={<CustomersPage />} />
             <Route path="/clientes/:id" element={<Customer360Page />} />
             <Route path="/productos" element={<ProductsPage />} />
+            <Route path="/productos/nuevo" element={<ProductDraftRoute />} />
+            <Route path="/productos/:productId/editar" element={<ProductDraftRoute />} />
             <Route path="/inventario" element={<CommercialInventoryPage />} />
             <Route path="/cotizaciones" element={<QuotesPage />} />
             <Route path="/cotizaciones/nueva" element={<NewQuotePage />} />
@@ -1256,53 +1258,22 @@ function CustomerTimeline({ items }: { items: CustomerTimelineItem[] }) {
 }
 
 function ProductsPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const { data: rows = [], loading, error, reload, setData } = useResource<Product[]>('/api/products', []);
-  const { data: categories = [] } = useResource<ProductCategory[]>('/api/product-categories', []);
-  const { data: salesPoints = [] } = useResource<SalesPoint[]>('/api/sales-points', []);
   const roles = useAuthStore((s) => s.user?.roles ?? []);
-  const [form, setForm] = useState<FormMode<Product>>({ open: false });
   const [confirm, setConfirm] = useState<Product>();
   const [notice, setNotice] = useState<Notice>();
   const [importing, setImporting] = useState(false);
   const [syncingInventory, setSyncingInventory] = useState(false);
   const canManage = useCanManage();
   const canBulkImport = roles.includes('Administrador');
-  const activeSalesPoints = salesPoints.filter((point) => point.active);
-
-  const save = async (payload: typeof emptyProduct) => {
-    const body = {
-      ...payload,
-      description: payload.description || null,
-      line: payload.line || null,
-      version: payload.version || null,
-      engineCc: payload.engineCc === '' ? null : Number(payload.engineCc),
-      year: payload.year === '' ? null : Number(payload.year),
-      color: payload.color || null,
-      price: Number(payload.price),
-      soat: Number(payload.soat),
-      registrationFee: Number(payload.registrationFee),
-      taxes: Number(payload.taxes),
-      technicalSheet: payload.technicalSheet || null,
-      priceValidFrom: payload.priceValidFrom || null,
-      active: Boolean(payload.active),
-      salesPointPrices: isApplianceCategoryName(payload.category)
-        ? (payload.salesPointPrices ?? [])
-          .filter((price) => price.salesPointId && Number(price.price) > 0)
-          .map((price) => ({
-            salesPointId: price.salesPointId,
-            price: Number(price.price),
-            priceValidFrom: price.priceValidFrom || null,
-            active: Boolean(price.active)
-          }))
-        : []
-    };
-    const { data } = form.item
-      ? await api.put<Product>(`/api/products/${form.item.id}`, body)
-      : await api.post<Product>('/api/products', body);
-    setData(form.item ? rows.map((x) => x.id === data.id ? data : x) : [data, ...rows]);
-    setNotice({ type: 'success', text: form.item ? 'Producto actualizado.' : 'Producto creado.' });
-    setForm({ open: false });
-  };
+  const savedProduct = (location.state as { productSaved?: 'created' | 'updated' } | null)?.productSaved;
+  useEffect(() => {
+    if (!savedProduct) return;
+    setNotice({ type: 'success', text: savedProduct === 'updated' ? 'Producto actualizado.' : 'Producto creado.' });
+    navigate('/productos', { replace: true, state: null });
+  }, [savedProduct, navigate]);
 
   const remove = async () => {
     if (!confirm) return;
@@ -1366,7 +1337,7 @@ function ProductsPage() {
   };
 
   return <Stack spacing={3}>
-    <Header title="Productos" action={canManage ? 'Nuevo producto' : undefined} onAction={() => setForm({ open: true })} onRefresh={reload} />
+    <Header title="Productos" action={canManage ? 'Nuevo producto' : undefined} onAction={() => navigate('/productos/nuevo')} onRefresh={reload} />
     {canBulkImport && <Card><CardContent>
       <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', md: 'center' }} gap={1.5}>
         <Box>
@@ -1396,7 +1367,7 @@ function ProductsPage() {
       rows={rows.map((r) => ({ id: r.id,
         searchText: [productName(r), r.category, r.brand, r.reference, r.description, r.model, r.line, r.version, r.engineCc, r.year, r.color, r.active ? 'Activa' : 'Inactiva', r.price <= 0 ? 'Pendiente precio' : ''].join(' '),
         cells: [
-        <Actions onEdit={canManage ? () => setForm({ open: true, item: r }) : undefined} onDelete={canManage && r.active ? () => setConfirm(r) : undefined} />,
+        <Actions onEdit={canManage ? () => navigate(`/productos/${encodeURIComponent(r.id)}/editar`) : undefined} onDelete={canManage && r.active ? () => setConfirm(r) : undefined} />,
         <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
           <ProductPhotoThumb photo={(r.photos ?? []).find((photo) => photo.isQuoteDefault) ?? (r.photos ?? [])[0]} size={36} />
           <Box sx={{ minWidth: 0 }}>
@@ -1425,10 +1396,72 @@ function ProductsPage() {
           : <StatusChip label={r.active ? 'Activa' : 'Inactiva'} tone={r.active ? 'success' : 'default'} />
       ] }))}
     />
-    <ProductDialog form={form} categories={categories.filter((category) => category.active)} salesPoints={activeSalesPoints} onClose={() => setForm({ open: false })} onSave={save} onChanged={reload} />
     <ConfirmDialog title="Inactivar producto" text={`Se inactivara ${confirm ? productName(confirm) : ''}. Las cotizaciones existentes conservaran el historial.`} open={!!confirm} onClose={() => setConfirm(undefined)} onConfirm={remove} confirmLabel="Inactivar" />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
   </Stack>;
+}
+
+function ProductDraftRoute() {
+  const { productId } = useParams();
+  const canManage = useCanManage();
+  return canManage ? <ProductDraftResource key={productId ?? 'new'} productId={productId} /> : <Navigate replace to="/productos" />;
+}
+
+function ProductDraftResource({ productId }: { productId?: string }) {
+  const navigate = useNavigate();
+  const products = useResource<Product[]>(productId ? '/api/products' : '');
+  const categories = useResource<ProductCategory[]>('/api/product-categories');
+  const salesPoints = useResource<SalesPoint[]>('/api/sales-points');
+  const resources = productId ? [categories, salesPoints, products] : [categories, salesPoints];
+  const loadError = resources.find((resource) => resource.error)?.error;
+  const loading = resources.some((resource) => resource.loading);
+  const product = products.data?.find((item) => item.id === productId);
+  const title = productId ? 'Editar producto' : 'Nuevo producto';
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+
+  if (loadError || loading || (productId && !product)) return <Stack spacing={2}>
+    <Header title={title} secondaryAction={{ label: 'Volver a productos', onClick: () => navigate('/productos', { replace: true }) }} />
+    {loadError ? <Alert severity="error" action={<Button color="inherit" onClick={() => resources.forEach((resource) => void resource.reload())}>Reintentar</Button>}>
+      No se pudo preparar el formulario. {loadError}
+    </Alert> : loading ? <LinearProgress aria-label="Cargando datos del producto" /> : <Alert severity="warning">El producto no está disponible.</Alert>}
+  </Stack>;
+
+  const save = async (payload: typeof emptyProduct) => {
+    const body = {
+      ...payload,
+      description: payload.description || null,
+      line: payload.line || null,
+      version: payload.version || null,
+      engineCc: payload.engineCc === '' ? null : Number(payload.engineCc),
+      year: payload.year === '' ? null : Number(payload.year),
+      color: payload.color || null,
+      price: Number(payload.price),
+      soat: Number(payload.soat),
+      registrationFee: Number(payload.registrationFee),
+      taxes: Number(payload.taxes),
+      technicalSheet: payload.technicalSheet || null,
+      priceValidFrom: payload.priceValidFrom || null,
+      active: Boolean(payload.active),
+      salesPointPrices: isApplianceCategoryName(payload.category)
+        ? (payload.salesPointPrices ?? [])
+          .filter((price) => price.salesPointId && Number(price.price) > 0)
+          .map((price) => ({
+            salesPointId: price.salesPointId,
+            price: Number(price.price),
+            priceValidFrom: price.priceValidFrom || null,
+            active: Boolean(price.active)
+          }))
+        : []
+    };
+    const { data } = productId
+      ? await api.put<Product>(`/api/products/${encodeURIComponent(productId)}`, body)
+      : await api.post<Product>('/api/products', body);
+    return data;
+  };
+
+  return <ProductEditor product={product} categories={(categories.data ?? []).filter((category) => category.active)}
+    salesPoints={(salesPoints.data ?? []).filter((point) => point.active)} onSave={save}
+    onSaved={() => navigate('/productos', { replace: true, state: { productSaved: productId ? 'updated' : 'created' } })} />;
 }
 
 function CommercialInventoryPage() {
@@ -4723,34 +4756,52 @@ function CustomerDialog({ form, onClose, onSave }: DialogProps<Customer, typeof 
   </FormDialog>;
 }
 
-function ProductDialog({ form, categories, salesPoints, onClose, onSave, onChanged }: DialogProps<Product, typeof emptyProduct> & { categories: ProductCategory[]; salesPoints: SalesPoint[]; onChanged: () => void }) {
-  const initial = form.item ? {
-    name: form.item.name,
-    category: form.item.category,
-    brand: form.item.brand,
-    model: form.item.model,
-    line: form.item.line ?? '',
-    version: form.item.version ?? '',
-    reference: form.item.reference,
-    description: form.item.description ?? '',
-    engineCc: form.item.engineCc?.toString() ?? '',
-    year: form.item.year?.toString() ?? '',
-    color: form.item.color ?? '',
-    price: form.item.price,
-    soat: form.item.soat ?? 0,
-    registrationFee: form.item.registrationFee ?? 0,
-    taxes: form.item.taxes ?? 0,
-    technicalSheet: form.item.technicalSheet ?? '',
-    priceValidFrom: form.item.priceValidFrom?.slice(0, 10) ?? today,
-    active: form.item.active,
-    salesPointPrices: (form.item.salesPointPrices ?? []).map((price) => ({
+const productSections = [
+  { id: 'product-basics', label: 'Datos' },
+  { id: 'product-technical', label: 'Ficha técnica' },
+  { id: 'product-pricing', label: 'Precios y cargos' },
+  { id: 'product-photos', label: 'Fotos' }
+] as const;
+
+function ProductEditor({ product, categories, salesPoints, onSave, onSaved }: {
+  product?: Product; categories: ProductCategory[]; salesPoints: SalesPoint[];
+  onSave: (payload: typeof emptyProduct) => Promise<Product>; onSaved: (product: Product) => void;
+}) {
+  const initial = product ? {
+    name: product.name,
+    category: product.category,
+    brand: product.brand,
+    model: product.model,
+    line: product.line ?? '',
+    version: product.version ?? '',
+    reference: product.reference,
+    description: product.description ?? '',
+    engineCc: product.engineCc?.toString() ?? '',
+    year: product.year?.toString() ?? '',
+    color: product.color ?? '',
+    price: product.price,
+    soat: product.soat ?? 0,
+    registrationFee: product.registrationFee ?? 0,
+    taxes: product.taxes ?? 0,
+    technicalSheet: product.technicalSheet ?? '',
+    priceValidFrom: product.priceValidFrom?.slice(0, 10) ?? today,
+    active: product.active,
+    salesPointPrices: (product.salesPointPrices ?? []).map((price) => ({
       salesPointId: price.salesPointId,
       price: price.price,
       priceValidFrom: price.priceValidFrom?.slice(0, 10) ?? '',
       active: price.active
     }))
   } : { ...emptyProduct, category: categories[0]?.name ?? emptyProduct.category };
-  return <FormDialog title={form.item ? 'Editar producto' : 'Nuevo producto'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} maxWidth="lg">
+  const config: DraftPageConfig = {
+    title: product ? 'Editar producto' : 'Nuevo producto',
+    subtitle: product ? productName(product) : 'Registra los datos del producto y configura sus precios para cotizarlo.',
+    sectionLabel: 'Secciones del producto', sections: productSections, fieldsetLabel: 'Datos del producto',
+    saveLabel: 'Guardar producto', backLabel: 'Volver a productos', backTo: '/productos',
+    unsavedLabel: product ? 'Sin cambios pendientes' : 'El producto no se ha guardado',
+    discardTitle: '¿Salir sin guardar el producto?', discardDescription: 'Se perderán los cambios del formulario que aún no hayas guardado.'
+  };
+  return <QuoteDraftPage initial={initial} onSave={onSave} onSaved={onSaved} getError={apiError} config={config}>
     {(v, set) => {
       const usesSalesPointPrices = isApplianceCategoryName(v.category);
       const priceForSalesPoint = (salesPointId: string) => v.salesPointPrices.find((price) => price.salesPointId === salesPointId);
@@ -4759,53 +4810,58 @@ function ProductDialog({ form, categories, salesPoints, onClose, onSave, onChang
         const next = { ...current, ...patch };
         set({ salesPointPrices: [...v.salesPointPrices.filter((price) => price.salesPointId !== salesPointId), next] });
       };
-      return <>
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.2fr) minmax(0, 1fr)' }, gap: 2, alignItems: 'start', '& .MuiTextField-root': { width: '100%' } }}>
-      <Stack spacing={1.75} sx={{ p: 2, minWidth: 0, border: `1px solid ${uiBorder}`, borderRadius: 2, bgcolor: uiSoft }}>
-      <SectionTitle title="Datos comerciales" />
+      return <Stack spacing={2.5}>
+      <Paper component="section" aria-labelledby="product-basics" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+      <Stack spacing={1.75}>
+      <Typography id="product-basics" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Datos comerciales</Typography>
       <FieldGrid columns={2}>
         <TextField fullWidth required label="Nombre del producto" value={v.name} onChange={(e) => set({ name: e.target.value })} />
-        <TextField fullWidth required select label="Categoria" value={v.category} onChange={(e) => set({ category: e.target.value })}>
-          {categories.length
-            ? categories.map((category) => <MenuItem key={category.id} value={category.name}>{category.name}{category.quoteAsBundle ? ' - financiación conjunta' : ''}</MenuItem>)
-            : <MenuItem value={v.category || 'Moto'}>{v.category || 'Sin categorias activas'}</MenuItem>}
+        <TextField fullWidth required select label="Categoría" value={v.category} onChange={(e) => set({ category: e.target.value })}>
+          {categories.map((category) => <MenuItem key={category.id} value={category.name}>{category.name}{category.quoteAsBundle ? ' - financiación conjunta' : ''}</MenuItem>)}
+          {!categories.some((category) => category.name === v.category) && <MenuItem value={v.category}>{v.category || 'Sin categorías activas'}</MenuItem>}
         </TextField>
       </FieldGrid>
       <FieldGrid columns={3}>
         <TextField fullWidth label="Marca" value={v.brand} onChange={(e) => set({ brand: e.target.value })} />
         <TextField fullWidth label="Modelo" value={v.model} onChange={(e) => set({ model: e.target.value })} />
-        <TextField fullWidth label="Linea" value={v.line} onChange={(e) => set({ line: e.target.value })} />
+        <TextField fullWidth label="Línea" value={v.line} onChange={(e) => set({ line: e.target.value })} />
       </FieldGrid>
       <FieldGrid columns={3}>
-        <TextField fullWidth label="Version" value={v.version} onChange={(e) => set({ version: e.target.value })} />
+        <TextField fullWidth label="Versión" value={v.version} onChange={(e) => set({ version: e.target.value })} />
         <TextField fullWidth required label="Referencia" value={v.reference} onChange={(e) => set({ reference: e.target.value })} />
         <TextField fullWidth label="Color" value={v.color} onChange={(e) => set({ color: e.target.value })} />
       </FieldGrid>
-      <TextField label="Descripcion comercial" value={v.description} onChange={(e) => set({ description: e.target.value })} multiline minRows={2} />
+      <TextField label="Descripción comercial" value={v.description} onChange={(e) => set({ description: e.target.value })} multiline minRows={2} />
       <TextField select label="Estado" value={String(v.active)} onChange={(e) => set({ active: e.target.value === 'true' })}><MenuItem value="true">Activa</MenuItem><MenuItem value="false">Inactiva</MenuItem></TextField>
       </Stack>
-      <Stack spacing={1.75} sx={{ p: 2, minWidth: 0, border: `1px solid ${uiBorder}`, borderRadius: 2, bgcolor: uiPage }}>
-      <SectionTitle title="Ficha tecnica" />
+      </Paper>
+      <Paper component="section" aria-labelledby="product-technical" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+      <Stack spacing={1.75}>
+      <Typography id="product-technical" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Ficha técnica</Typography>
       <FieldGrid columns={2}>
         <TextField fullWidth label="Cilindraje" type="number" value={v.engineCc} onChange={(e) => set({ engineCc: e.target.value })} />
-        <TextField fullWidth label="Ano" type="number" value={v.year} onChange={(e) => set({ year: e.target.value })} />
-        <TextField fullWidth label="Vigente desde" type="date" value={v.priceValidFrom} onChange={(e) => set({ priceValidFrom: e.target.value })} InputLabelProps={{ shrink: true }} sx={{ gridColumn: '1 / -1' }} />
+        <TextField fullWidth label="Año" type="number" value={v.year} onChange={(e) => set({ year: e.target.value })} />
       </FieldGrid>
-      <TextField label="Ficha tecnica estructurada" value={v.technicalSheet} onChange={(e) => set({ technicalSheet: e.target.value })} multiline minRows={3} placeholder="Ej: Motor: 125 cc&#10;Transmision: 5 velocidades&#10;Freno delantero: Disco" />
-      <SectionTitle title="Precio y cargos" />
-      <FieldGrid columns={2}>
+      <TextField label="Ficha técnica estructurada" value={v.technicalSheet} onChange={(e) => set({ technicalSheet: e.target.value })} multiline minRows={3} placeholder="Ej: Motor: 125 cc&#10;Transmisión: 5 velocidades&#10;Freno delantero: Disco" />
+      </Stack>
+      </Paper>
+      <Paper component="section" aria-labelledby="product-pricing" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+      <Stack spacing={1.75}>
+      <Typography id="product-pricing" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Precios y cargos</Typography>
+      <FieldGrid columns={3}>
         <CurrencyField fullWidth required label="Precio base" value={v.price} onChange={amount => set({ price: amount })} />
+        <TextField fullWidth label="Vigente desde" type="date" value={v.priceValidFrom} onChange={(e) => set({ priceValidFrom: e.target.value })} InputLabelProps={{ shrink: true }} />
+      </FieldGrid>
+      <FieldGrid columns={3}>
         <CurrencyField fullWidth label="SOAT" value={v.soat} onChange={amount => set({ soat: amount })} />
-        <CurrencyField fullWidth label="Matricula" value={v.registrationFee} onChange={amount => set({ registrationFee: amount })} />
+        <CurrencyField fullWidth label="Matrícula" value={v.registrationFee} onChange={amount => set({ registrationFee: amount })} />
         <CurrencyField fullWidth label="Impuestos" value={v.taxes} onChange={amount => set({ taxes: amount })} />
       </FieldGrid>
-      </Stack>
-      </Box>
       {usesSalesPointPrices && <Paper variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
         <Stack spacing={1.5}>
           <Box>
             <SectionTitle title="Precios por sede" />
-            <Typography variant="body2" color="text.secondary">Si una sede no tiene precio propio, se usara el precio base.</Typography>
+            <Typography variant="body2" color="text.secondary">Si una sede no tiene precio propio, se usará el precio base.</Typography>
           </Box>
           {!salesPoints.length && <Alert severity="info">Cree o active sedes en Configuracion para asignar precios por punto de venta.</Alert>}
           {salesPoints.map((point) => {
@@ -4835,11 +4891,17 @@ function ProductDialog({ form, categories, salesPoints, onClose, onSave, onChang
           })}
         </Stack>
       </Paper>}
-      {form.item && <ProductPhotosManager product={form.item} onChanged={onChanged} />}
-      {!form.item && <Alert severity="info">Guarde el producto primero. Luego podra editarlo para adjuntar una o varias fotos y elegir la foto principal del PDF.</Alert>}
-    </>;
+      </Stack>
+      </Paper>
+      <Paper component="section" aria-labelledby="product-photos" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+        <Stack spacing={1.75}>
+          <Typography id="product-photos" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Fotos del producto</Typography>
+          {product ? <ProductPhotosManager product={product} /> : <Alert severity="info">Guarda el producto primero. Luego podrás editarlo para adjuntar fotos y elegir la imagen principal del PDF.</Alert>}
+        </Stack>
+      </Paper>
+    </Stack>;
     }}
-  </FormDialog>;
+  </QuoteDraftPage>;
 }
 
 function ProductPhotoThumb({ photo, size = 54 }: { photo?: ProductPhoto; size?: number }) {
@@ -4933,7 +4995,7 @@ function InventoryReservationDialog({ form, customers, quotes, applications, onC
   </FormDialog>;
 }
 
-function ProductPhotosManager({ product, onChanged }: { product: Product; onChanged: () => void }) {
+function ProductPhotosManager({ product }: { product: Product }) {
   const [photos, setPhotos] = useState<ProductPhoto[]>(product.photos ?? []);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState<Notice>();
@@ -4946,7 +5008,6 @@ function ProductPhotosManager({ product, onChanged }: { product: Product; onChan
 
   const replaceProduct = (updated: Product) => {
     setPhotos(updated.photos ?? []);
-    onChanged();
   };
 
   const upload = async (files: FileList | null) => {
@@ -4993,8 +5054,7 @@ function ProductPhotosManager({ product, onChanged }: { product: Product; onChan
     <Stack spacing={1.5}>
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
         <Box>
-          <Typography fontWeight={800}>Fotos del producto</Typography>
-          <Typography variant="caption" color="text.secondary">Puede cargar varias fotos y marcar cual se imprime en la cotizacion. El sistema las prepara en JPG para el PDF.</Typography>
+          <Typography variant="body2" color="text.secondary">Puedes cargar varias fotos y elegir cuál se imprime en la cotización. Los cambios de fotos se guardan de inmediato.</Typography>
         </Box>
         <Button component="label" variant="outlined" startIcon={<UploadFile />} disabled={uploading}>
           {uploading ? 'Subiendo...' : 'Adjuntar fotos'}
@@ -5015,7 +5075,7 @@ function ProductPhotosManager({ product, onChanged }: { product: Product; onChan
             </Stack>
             <Stack direction="row" gap={1}>
               <Button type="button" size="small" variant={photo.isQuoteDefault ? 'contained' : 'outlined'} onClick={() => void setDefault(photo)}>Usar en PDF</Button>
-              <IconButton size="small" color="error" onClick={() => void remove(photo)}><Delete fontSize="small" /></IconButton>
+              <IconButton size="small" color="error" aria-label={`Eliminar foto ${photo.fileName}`} onClick={() => void remove(photo)}><Delete fontSize="small" /></IconButton>
             </Stack>
           </Stack>
         </Paper>)}
