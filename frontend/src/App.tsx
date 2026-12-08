@@ -48,6 +48,7 @@ import { CompactRecordsTable } from './CompactRecordsTable';
 import { CreditFormDetailsFields, type CreditFormDetails } from './CreditFormDetailsFields';
 import { NotificationCenter } from './NotificationCenter';
 import { CommercialReportsPdfPage } from './CommercialReportsPdfPage';
+import { QuoteDraftPage } from './QuoteDraftPage';
 import { PageHeader as Header } from './PageHeader';
 import { uiAccent, uiBorder, uiCardShadow, uiForest, uiHeroGradient, uiHeroText, uiInk, uiMint, uiMintBorder, uiMuted, uiPage, uiPrimary, uiPrimaryDark, uiSoft, uiSurface } from './designTokens';
 import { useAuthStore } from './store';
@@ -361,7 +362,7 @@ function isNavGroupActive(group: NavGroup, pathname: string) {
 }
 
 function Layout() {
-  const { user, logout } = useAuthStore();
+  const { user } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
   const muiTheme = useTheme();
@@ -492,7 +493,7 @@ function Layout() {
     </Box>
   </>;
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', width: '100%', bgcolor: 'background.default' }}>
+    <Box sx={{ '--crm-drawer-width': `${drawerWidth}px`, display: 'flex', minHeight: '100vh', width: '100%', bgcolor: 'background.default' }}>
       <Drawer
         variant={isDesktop ? 'permanent' : 'temporary'}
         open={isDesktop || mobileOpen}
@@ -519,7 +520,7 @@ function Layout() {
               <Button variant="outlined" size="small" startIcon={<Search />} onClick={openModuleSearch} sx={{ display: { xs: 'none', sm: 'inline-flex' }, borderColor: uiBorder }}>Buscar módulo</Button>
               <NotificationCenter />
               <Tooltip title="Salir">
-                <IconButton aria-label="Salir" size="small" onClick={() => { logout(); navigate('/login'); }}><Logout /></IconButton>
+                <IconButton aria-label="Salir" size="small" onClick={() => navigate('/login', { state: { signOut: true }, replace: true })}><Logout /></IconButton>
               </Tooltip>
             </Stack>
           </Toolbar>
@@ -532,6 +533,7 @@ function Layout() {
             <Route path="/productos" element={<ProductsPage />} />
             <Route path="/inventario" element={<CommercialInventoryPage />} />
             <Route path="/cotizaciones" element={<QuotesPage />} />
+            <Route path="/cotizaciones/nueva" element={<NewQuotePage />} />
             <Route path="/tablero-creditos" element={canManageCredit ? <CreditWorkflowBoardPage /> : <Navigate to="/" replace />} />
             <Route path="/solicitudes-credito" element={<CreditApplicationsPage />} />
             <Route path="/ordenes-recaudo" element={<CollectionOrdersPage />} />
@@ -595,7 +597,7 @@ function LoginPage() {
     try {
       const { data } = await api.post('/api/auth/login', { login: loginName.trim(), password });
       setSession(data.accessToken, data.refreshToken, data.user);
-      navigate('/');
+      navigate('/', { replace: true });
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -1538,18 +1540,20 @@ function CommercialInventoryPage() {
 
 function QuotesPage() {
   const currentUser = useAuthStore((state) => state.user);
-  const { data: rows = [], loading, error, reload, setData } = useResource<Quote[]>('/api/quotes', []);
-  const { data: products = [] } = useResource<Product[]>('/api/products', []);
-  const { data: productCategories = [] } = useResource<ProductCategory[]>('/api/product-categories', []);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const arrivingQuote = (location.state as { createdQuote?: Quote } | null)?.createdQuote;
+  const { data: rows = [], loading, error, reload } = useResource<Quote[]>('/api/quotes', []);
   const { data: customers = [] } = useResource<Customer[]>('/api/customers', []);
-  const { data: quoteChargeConcepts = [] } = useResource<QuoteChargeConcept[]>('/api/quote-charge-concepts', []);
-  const { data: quoteSalesPoints = [] } = useResource<QuoteSalesPoint[]>('/api/quotes/sales-points', []);
-  const [form, setForm] = useState<FormMode<Quote>>({ open: false });
   const [analysis, setAnalysis] = useState<CustomerAiAnalysis>();
   const [analysisPhone, setAnalysisPhone] = useState<string>();
-  const [previewQuote, setPreviewQuote] = useState<Quote>();
+  const [previewQuote, setPreviewQuote] = useState(arrivingQuote);
   const [followUpQuote, setFollowUpQuote] = useState<Quote>();
-  const [notice, setNotice] = useState<Notice>();
+  const [notice, setNotice] = useState<Notice | undefined>(arrivingQuote ? { type: 'success', text: 'Cotización creada. Revisa la vista previa antes de descargar o imprimir.' } : undefined);
+
+  useEffect(() => {
+    if (arrivingQuote) navigate('/cotizaciones', { replace: true, state: null });
+  }, [arrivingQuote, navigate]);
 
   const downloadPdf = async (quote: Quote) => {
     const { data } = await api.get<Blob>(`/api/quotes/${quote.id}/pdf?t=${Date.now()}`, { responseType: 'blob' });
@@ -1562,6 +1566,54 @@ function QuotesPage() {
     link.remove();
     URL.revokeObjectURL(url);
   };
+
+  const analyzeCustomer = async (customerId: string, phone?: string) => {
+    try {
+      const { data } = await api.get<CustomerAiAnalysis>(`/api/customers/${customerId}/ai-analysis`);
+      setAnalysis(data);
+      setAnalysisPhone(phone);
+    } catch (err) {
+      setNotice({ type: 'error', text: apiError(err) });
+    }
+  };
+
+  const saveQuoteFollowUp = async (quote: Quote, payload: QuoteFollowUp) => {
+    try {
+      await api.post(`/api/quotes/${quote.id}/follow-up`, payload);
+      await reload();
+      setNotice({ type: 'success', text: 'Seguimiento registrado.' });
+    } catch (reason) {
+      throw new Error(apiError(reason));
+    }
+  };
+
+  return <Stack spacing={3}>
+    <Header title="Cotizaciones" action="Nueva cotización" onAction={() => navigate('/cotizaciones/nueva')} onRefresh={reload} />
+    <StatusBar loading={loading} error={error} />
+    <QuotesTable rows={rows} onPreview={setPreviewQuote} onFollowUp={setFollowUpQuote}
+      currentUserEmail={currentUser?.email} showTeam={currentUser?.roles.some(role => role === 'Administrador' || role === 'Supervisor') ?? false}
+      onAnalyze={quote => analyzeCustomer(quote.customerId, customers.find(customer => customer.id === quote.customerId)?.phone)} />
+    <QuotePdfPreviewDialog quote={previewQuote} onClose={() => setPreviewQuote(undefined)} onDownload={downloadPdf} />
+    <QuoteFollowUpDialog quote={followUpQuote} onClose={() => setFollowUpQuote(undefined)} onSave={saveQuoteFollowUp} />
+    <AiAnalysisDialog analysis={analysis} phone={analysisPhone} onClose={() => { setAnalysis(undefined); setAnalysisPhone(undefined); }} />
+    <Notice notice={notice} onClose={() => setNotice(undefined)} />
+  </Stack>;
+}
+
+function NewQuotePage() {
+  const currentUser = useAuthStore((state) => state.user);
+  const navigate = useNavigate();
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+  const productResource = useResource<Product[]>('/api/products');
+  const categoryResource = useResource<ProductCategory[]>('/api/product-categories');
+  const chargeResource = useResource<QuoteChargeConcept[]>('/api/quote-charge-concepts');
+  const salesPointResource = useResource<QuoteSalesPoint[]>('/api/quotes/sales-points');
+  const resources = [productResource, categoryResource, chargeResource, salesPointResource];
+  const loadError = resources.find((resource) => resource.error)?.error;
+  const products = (productResource.data ?? []).filter((product) => product.active);
+  const productCategories = (categoryResource.data ?? []).filter((category) => category.active);
+  const quoteChargeConcepts = (chargeResource.data ?? []).filter((concept) => concept.active);
+  const quoteSalesPoints = salesPointResource.data ?? [];
 
   const save = async (payload: typeof emptyQuote) => {
     const customerFirstName = payload.customerFirstName.trim();
@@ -1648,44 +1700,19 @@ function QuotesPage() {
       notes: payload.notes || null
     };
     const { data } = await api.post<Quote>('/api/quotes', body);
-    setData([data, ...rows]);
-    setNotice({ type: 'success', text: 'Cotizacion creada. Revise la vista previa antes de descargar o imprimir.' });
-    setForm({ open: false });
-    setPreviewQuote(data);
+    return data;
   };
 
-  const analyzeCustomer = async (customerId: string, phone?: string) => {
-    try {
-      const { data } = await api.get<CustomerAiAnalysis>(`/api/customers/${customerId}/ai-analysis`);
-      setAnalysis(data);
-      setAnalysisPhone(phone);
-    } catch (err) {
-      setNotice({ type: 'error', text: apiError(err) });
-    }
-  };
-
-  const saveQuoteFollowUp = async (quote: Quote, payload: QuoteFollowUp) => {
-    try {
-      await api.post(`/api/quotes/${quote.id}/follow-up`, payload);
-      await reload();
-      setNotice({ type: 'success', text: 'Seguimiento registrado.' });
-    } catch (reason) {
-      throw new Error(apiError(reason));
-    }
-  };
-
-  return <Stack spacing={3}>
-    <Header title="Cotizaciones" action="Nueva cotización" onAction={() => setForm({ open: true })} onRefresh={reload} />
-    <StatusBar loading={loading} error={error} />
-    <QuotesTable rows={rows} onPreview={setPreviewQuote} onFollowUp={setFollowUpQuote}
-      currentUserEmail={currentUser?.email} showTeam={currentUser?.roles.some(role => role === 'Administrador' || role === 'Supervisor') ?? false}
-      onAnalyze={quote => analyzeCustomer(quote.customerId, customers.find(customer => customer.id === quote.customerId)?.phone)} />
-    <QuoteDialog form={form} products={products.filter((x) => x.active)} productCategories={productCategories.filter((x) => x.active)} quoteChargeConcepts={quoteChargeConcepts.filter((x) => x.active)} salesPoints={quoteSalesPoints} canChooseSalesPoint={currentUser?.roles.some((role) => role === 'Administrador' || role === 'Supervisor') ?? false} onClose={() => setForm({ open: false })} onSave={save} />
-    <QuotePdfPreviewDialog quote={previewQuote} onClose={() => setPreviewQuote(undefined)} onDownload={downloadPdf} />
-    <QuoteFollowUpDialog quote={followUpQuote} onClose={() => setFollowUpQuote(undefined)} onSave={saveQuoteFollowUp} />
-    <AiAnalysisDialog analysis={analysis} phone={analysisPhone} onClose={() => { setAnalysis(undefined); setAnalysisPhone(undefined); }} />
-    <Notice notice={notice} onClose={() => setNotice(undefined)} />
+  if (loadError || resources.some((resource) => resource.loading || !resource.data)) return <Stack spacing={2}>
+    <Header title="Nueva cotización" secondaryAction={{ label: 'Volver a cotizaciones', onClick: () => navigate('/cotizaciones') }} />
+    {loadError ? <Alert severity="error" action={<Button color="inherit" onClick={() => resources.forEach((resource) => void resource.reload())}>Reintentar</Button>}>
+      No se pudo preparar el formulario. {loadError}
+    </Alert> : <LinearProgress aria-label="Cargando productos, cargos y sedes" />}
   </Stack>;
+
+  return <QuoteEditor products={products} productCategories={productCategories} quoteChargeConcepts={quoteChargeConcepts}
+    salesPoints={quoteSalesPoints} canChooseSalesPoint={currentUser?.roles.some((role) => role === 'Administrador' || role === 'Supervisor') ?? false}
+    onSave={save} onSaved={(quote) => navigate('/cotizaciones', { replace: true, state: { createdQuote: quote } })} />;
 }
 
 type CreditWorkflowColumnId = 'initial' | 'bureau' | 'created' | 'documents' | 'approval' | 'signatures' | 'final-review' | 'welcome' | 'closed';
@@ -4973,7 +5000,15 @@ function ProductPhotosManager({ product, onChanged }: { product: Product; onChan
   </Paper>;
 }
 
-function QuoteDialog({ form, products, productCategories, quoteChargeConcepts, salesPoints, canChooseSalesPoint, onClose, onSave }: DialogProps<Quote, typeof emptyQuote> & { products: Product[]; productCategories: ProductCategory[]; quoteChargeConcepts: QuoteChargeConcept[]; salesPoints: QuoteSalesPoint[]; canChooseSalesPoint: boolean }) {
+function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPoints, canChooseSalesPoint, onSave, onSaved }: {
+  products: Product[];
+  productCategories: ProductCategory[];
+  quoteChargeConcepts: QuoteChargeConcept[];
+  salesPoints: QuoteSalesPoint[];
+  canChooseSalesPoint: boolean;
+  onSave: (draft: typeof emptyQuote) => Promise<Quote>;
+  onSaved: (quote: Quote) => void;
+}) {
   const firstProduct = products[0];
   const activeChargeConcepts = normalizedQuoteChargeConcepts(quoteChargeConcepts);
   const initialChargeValues = quoteChargeDefaults(firstProduct, activeChargeConcepts);
@@ -4992,14 +5027,6 @@ function QuoteDialog({ form, products, productCategories, quoteChargeConcepts, s
   const [identityNotice, setIdentityNotice] = useState<Notice>();
   const [confirmNewQuote, setConfirmNewQuote] = useState(false);
   const [quoteResetVersion, setQuoteResetVersion] = useState(0);
-
-  useEffect(() => {
-    if (!form.open) {
-      setConfirmNewQuote(false);
-      setIdentityLoading(false);
-      setIdentityNotice(undefined);
-    }
-  }, [form.open]);
 
   const lookupIdentity = async (value: typeof emptyQuote, set: (patch: Partial<typeof emptyQuote>) => void) => {
     const digits = identificationDigits(value.identificationNumber);
@@ -5039,7 +5066,7 @@ function QuoteDialog({ form, products, productCategories, quoteChargeConcepts, s
     }
   };
 
-  return <FormDialog title="Nueva cotizacion" open={form.open} initial={initial} onClose={onClose} onSave={onSave} maxWidth="lg">
+  return <QuoteDraftPage initial={initial} onSave={onSave} onSaved={onSaved} getError={apiError}>
     {(v, set, controls) => {
       const quoteItems = v.items?.length ? v.items : [{ ...emptyQuoteItem, productId: v.productId }];
       const selectedSalesPointId = v.salesPointId || salesPoints[0]?.id || '';
@@ -5106,22 +5133,24 @@ function QuoteDialog({ form, products, productCategories, quoteChargeConcepts, s
         setConfirmNewQuote(false);
         setQuoteResetVersion((version) => version + 1);
       };
-      return <Stack key={quoteResetVersion} spacing={1.75}>
+      const selectedItems = quoteItems.filter((item) => item.productId);
+      const clientName = [v.customerFirstName, v.customerMiddleName, v.customerLastName, v.customerSecondLastName].filter(Boolean).join(' ');
+      return <Stack key={quoteResetVersion} spacing={2.5}>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
-          <Typography variant="body2" color="text.secondary">Para otro cliente, limpie esta cotizacion. Se conserva la sede seleccionada.</Typography>
+          <Typography variant="body2" color="text.secondary">Si vas a cotizar para otro cliente, puedes limpiar los datos y conservar la sede.</Typography>
           <Button type="button" variant="outlined" startIcon={<Add />} disabled={controls.saving || identityLoading} onClick={() => {
-            if (JSON.stringify(v) !== JSON.stringify(initial)) setConfirmNewQuote(true);
+            if (controls.dirty) setConfirmNewQuote(true);
             else resetQuote();
-          }}>Nueva cotizacion</Button>
+          }}>Limpiar cotización</Button>
         </Stack>
         <ConfirmDialog open={confirmNewQuote} title="Iniciar nueva cotizacion" text="Se borraran los datos sin guardar del cliente, productos, cuota inicial, cuota extra y observaciones. Se conservara la sede seleccionada. ¿Desea continuar?" confirmLabel="Limpiar y empezar" onClose={() => setConfirmNewQuote(false)} onConfirm={async () => resetQuote()} />
-        <Paper variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
+        <Paper component="section" aria-labelledby="quote-client" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 }, bgcolor: uiSurface }}>
           <Stack spacing={2}>
-            <Typography variant="subtitle1" fontWeight={900}>Datos del cliente</Typography>
+            <Typography id="quote-client" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Datos del cliente</Typography>
             {identityNotice && <Alert severity={identityNotice.type === 'success' ? 'success' : identityNotice.type === 'info' ? 'info' : 'error'}>{identityNotice.text}</Alert>}
             <Box sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: '260px minmax(280px, 1fr) auto' },
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'minmax(180px, .75fr) minmax(160px, 1fr) auto' },
               gap: 1.5,
               alignItems: 'center'
             }}>
@@ -5133,8 +5162,8 @@ function QuoteDialog({ form, products, productCategories, quoteChargeConcepts, s
                 value={v.identificationNumber}
                 onChange={(e) => set({ identificationNumber: e.target.value })}
               />
-              <Stack direction="row" spacing={1} alignItems="center" justifyContent={{ xs: 'stretch', md: 'flex-end' }}>
-                <Button sx={{ flex: { xs: 1, md: '0 0 auto' } }} variant="contained" startIcon={<AutoAwesome />} disabled={identityLoading || !identificationDigits(v.identificationNumber)} onClick={() => void lookupIdentity(v, set)}>
+              <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} alignItems="center" sx={{ gridColumn: { sm: '1 / -1', lg: 'auto' } }}>
+                <Button sx={{ flex: { xs: 1, lg: '0 0 auto' } }} variant="contained" startIcon={<AutoAwesome />} disabled={identityLoading || !identificationDigits(v.identificationNumber)} onClick={() => void lookupIdentity(v, set)}>
                   {identityLoading ? 'Consultando...' : 'Consultar'}
                 </Button>
                 <IdentificationLookupAdornment identification={v.identificationNumber} inline />
@@ -5174,23 +5203,23 @@ function QuoteDialog({ form, products, productCategories, quoteChargeConcepts, s
             </Box>
           </Stack>
         </Paper>
-        <Stack spacing={1.5}>
+        <Stack component="section" aria-labelledby="quote-items" spacing={1.5}>
           <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
             <Box>
-              <Typography variant="subtitle1" fontWeight={900}>Articulos a cotizar</Typography>
+              <Typography id="quote-items" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Artículos y condiciones de pago</Typography>
               <Typography variant="body2" color="text.secondary">Agrega los artículos que deseas cotizar y define sus condiciones de pago.</Typography>
             </Box>
-            <Button variant="outlined" startIcon={<Add />} disabled={quoteItems.length >= 4 || !products.length} onClick={addItem}>Agregar articulo</Button>
+            <Button variant="outlined" startIcon={<Add />} disabled={quoteItems.length >= 4 || !products.length} onClick={addItem}>Agregar artículo</Button>
           </Stack>
           {quoteItems.map((item, index) => {
             const selectedProduct = products.find((product) => product.id === item.productId);
             const chargeValues = quoteChargeValues(item, activeChargeConcepts, selectedProduct);
             const chargeTotals = quoteChargeTotals({ ...item, chargeValues }, activeChargeConcepts, selectedProduct);
             const simulationItem = { ...item, chargeValues, insurance: chargeTotals.insurance, administrativeFees: chargeTotals.administrativeFees };
-            return <Paper key={index} variant="outlined" sx={{ p: 2, bgcolor: uiSoft }}>
+            return <Paper key={index} variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 }, bgcolor: uiSurface }}>
               <Stack spacing={1.5}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
-                  <Typography fontWeight={900}>Articulo {index + 1}</Typography>
+                  <Typography component="h3" fontWeight={850}>Artículo {index + 1}</Typography>
                   {quoteItems.length > 1 && <Button color="error" size="small" startIcon={<Delete />} onClick={() => removeItem(index)}>Quitar</Button>}
                 </Stack>
                 <Box sx={{
@@ -5296,10 +5325,36 @@ function QuoteDialog({ form, products, productCategories, quoteChargeConcepts, s
             Los artículos seleccionados suman {money(bundleTotal)} antes de promociones{v.isCash ? ', de contado.' : ', antes de descontar la inicial completa.'}
           </Alert>}
         </Stack>
-        <TextField label="Observaciones" value={v.notes} onChange={(e) => set({ notes: e.target.value })} multiline minRows={2} />
+        <Paper component="section" aria-labelledby="quote-summary" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+          <Stack spacing={1.75}>
+            <Box>
+              <Typography id="quote-summary" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Resumen de la cotización</Typography>
+              <Typography variant="body2" color="text.secondary">Revisa los artículos seleccionados y agrega observaciones si las necesitas.</Typography>
+            </Box>
+            <Stack direction="row" gap={1} useFlexGap flexWrap="wrap">
+              <Chip label={clientName || 'Cliente por completar'} variant="outlined" sx={{ maxWidth: '100%' }} />
+              <Chip label={selectedSalesPoint?.name || 'Sede por seleccionar'} variant="outlined" sx={{ maxWidth: '100%' }} />
+              <Chip label={v.isCash ? 'Contado' : 'Crédito'} color="primary" variant="outlined" />
+            </Stack>
+            {selectedItems.length > 0 ? <Stack component="ul" spacing={.75} sx={{ p: 0, m: 0, listStyle: 'none' }}>
+              {selectedItems.map((item, index) => {
+                const product = products.find((entry) => entry.id === item.productId);
+                const terms = isBundleQuote ? v.bundlePayment.terms : item.terms;
+                return <Stack component="li" key={`${item.productId}-${index}`} direction={{ xs: 'column', sm: 'row' }} gap={{ xs: .25, sm: 2 }} justifyContent="space-between" sx={{ bgcolor: uiSoft, px: 1.5, py: 1, borderRadius: 1 }}>
+                  <Box>
+                    <Typography fontWeight={800}>{product ? productName(product) : `Artículo ${index + 1}`}</Typography>
+                    {!v.isCash && <Typography variant="caption" color="text.secondary">{terms.length ? `Plazos: ${terms.join(' · ')} cuotas` : 'Plazo por seleccionar'}</Typography>}
+                  </Box>
+                  <Typography variant="body2" component="span" sx={{ whiteSpace: 'nowrap' }}>Precio ingresado: <strong>{money(item.productPrice)}</strong></Typography>
+                </Stack>;
+              })}
+            </Stack> : <Typography color="text.secondary" variant="body2">No hay artículos seleccionados todavía.</Typography>}
+            <TextField label="Observaciones" value={v.notes} onChange={(e) => set({ notes: e.target.value })} multiline minRows={3} />
+          </Stack>
+        </Paper>
       </Stack>;
     }}
-  </FormDialog>;
+  </QuoteDraftPage>;
 }
 
 function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPointRateId, compact = false, isCash = false, bundleItems }: { bundleItems?: typeof emptyQuoteItem[]; isCash?: boolean; value: typeof emptyQuoteItem; selectedProduct?: Product; salesPointId?: string; salesPointRateId?: string; compact?: boolean }) {
@@ -7034,7 +7089,22 @@ const identificationOptions = [
 ];
 function identificationLabel(value: number) { return identificationOptions.find((x) => x.value === value)?.label ?? 'Identificacion'; }
 
+function LoginRoute() {
+  const token = useAuthStore((s) => s.accessToken);
+  const logout = useAuthStore((s) => s.logout);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const signOut = (location.state as { signOut?: boolean } | null)?.signOut === true;
+  useEffect(() => {
+    if (!signOut) return;
+    logout();
+    navigate('/login', { replace: true, state: null });
+  }, [signOut, logout, navigate]);
+  if (signOut) return null;
+  return token ? <Navigate to="/" replace /> : <LoginPage />;
+}
+
 export default function App() {
   const token = useAuthStore((s) => s.accessToken);
-  return <ThemeProvider theme={theme}><CssBaseline /><Routes><Route path="/login" element={token ? <Navigate to="/" /> : <LoginPage />} /><Route path="/*" element={token ? <Layout /> : <Navigate to="/login" />} /></Routes></ThemeProvider>;
+  return <ThemeProvider theme={theme}><CssBaseline /><Routes><Route path="/login" element={<LoginRoute />} /><Route path="/*" element={token ? <Layout /> : <Navigate to="/login" replace />} /></Routes></ThemeProvider>;
 }

@@ -422,6 +422,16 @@ a {
 
 .accessReportPrint { display: none; }
 
+.quoteSectionHeading {
+  scroll-margin-top: 140px;
+}
+
+.quoteSectionHeading:focus-visible {
+  outline: 2px solid #155c4b;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
 @media print {
   @page { size: A4 landscape; margin: 12mm; }
   body, #root { overflow: visible !important; background: #fff !important; }
