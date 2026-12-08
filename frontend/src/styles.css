@@ -201,3 +201,44 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .creditStatusFlash { animation: none; outline: 2px solid #155e75; }
 }
+
+.accessReportPrint { display: none; }
+
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  body, #root { overflow: visible !important; background: #fff !important; }
+  body * { visibility: hidden !important; }
+  .accessReportPrint, .accessReportPrint * { visibility: visible !important; }
+  .accessReportPrint {
+    display: block !important;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    color: #000;
+    background: #fff;
+    font: 9pt Arial, sans-serif;
+  }
+  .accessReportPrint header { border-bottom: 2px solid #000; margin-bottom: 8mm; padding-bottom: 4mm; }
+  .accessReportPrint h1 { font-size: 16pt; margin: 0 0 3mm; }
+  .accessReportPrint p { margin: 1mm 0; }
+  .accessReportTotals { display: flex; gap: 12mm; margin-bottom: 6mm; font-size: 10pt; }
+  .accessReportPrint table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .accessReportPrint th, .accessReportPrint td {
+    border: 1px solid #999;
+    padding: 2mm;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    font-size: 8pt;
+  }
+  .accessReportPrint th { background: #ececec !important; color: #000; font-weight: 700; }
+  .accessReportPrint th:nth-child(1) { width: 15%; }
+  .accessReportPrint th:nth-child(2) { width: 20%; }
+  .accessReportPrint th:nth-child(3) { width: 15%; }
+  .accessReportPrint th:nth-child(4) { width: 14%; }
+  .accessReportPrint th:nth-child(5) { width: 13%; }
+  .accessReportPrint th:nth-child(6) { width: 23%; }
+  .accessReportPrint thead { display: table-header-group; }
+  .accessReportPrint tr { break-inside: avoid; page-break-inside: avoid; }
+}

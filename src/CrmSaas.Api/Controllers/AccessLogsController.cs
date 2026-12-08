@@ -16,14 +16,30 @@ public sealed class AccessLogsController(CrmDbContext db) : ControllerBase
     private const string GlobalAdminEmail = "admin@demo.com";
 
     [HttpGet]
-    public async Task<ActionResult<LoginAccessReportDto>> Get(CancellationToken cancellationToken)
+    public async Task<ActionResult<LoginAccessReportDto>> Get(
+        [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] string? outcome,
+        CancellationToken cancellationToken)
     {
+        if (from is null || to is null || from > to || to == DateOnly.MaxValue
+            || to.Value.DayNumber - from.Value.DayNumber > 30)
+            return BadRequest(new { detail = "Selecciona un periodo válido de máximo 31 días." });
+        if (!string.IsNullOrWhiteSpace(outcome) && outcome is not ("success" or "failed"))
+            return BadRequest(new { detail = "El estado seleccionado no es válido." });
+
         var query = IsGlobalAdmin()
-            ? db.IngresosPlataforma.IgnoreQueryFilters()
-            : db.IngresosPlataforma.AsQueryable();
+            ? db.IngresosPlataforma.IgnoreQueryFilters().AsNoTracking()
+            : db.IngresosPlataforma.AsNoTracking();
+
+        var start = from.Value.ToDateTime(TimeOnly.MinValue);
+        var endExclusive = to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        query = query.Where(x => x.FechaIngreso >= start && x.FechaIngreso < endExclusive);
+        if (outcome == "success") query = query.Where(x => x.Exitoso);
+        if (outcome == "failed") query = query.Where(x => !x.Exitoso);
 
         var today = ColombiaTime.Today;
         var total = await query.CountAsync(cancellationToken);
+        if (total > 1000)
+            return BadRequest(new { detail = "Hay más de 1.000 registros en este periodo. Reduce las fechas o filtra por estado para generar un reporte completo." });
         var successful = await query.CountAsync(x => x.Exitoso, cancellationToken);
         var failed = total - successful;
         var todayAccesses = await query.CountAsync(x => x.FechaIngreso >= today, cancellationToken);
@@ -34,7 +50,7 @@ public sealed class AccessLogsController(CrmDbContext db) : ControllerBase
 
         var items = await query
             .OrderByDescending(x => x.FechaIngreso)
-            .Take(200)
+            .Take(1000)
             .Select(x => new LoginAccessDto(
                 x.Id,
                 x.UsuarioId,

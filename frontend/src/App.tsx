@@ -3502,54 +3502,82 @@ function CommercialReportsPage() {
 }
 
 function LoginAccessReportPage() {
-  const { data, loading, error, reload } = useResource<LoginAccessReport>('/api/access-logs');
+  const reportToday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const reportWeekAgo = new Date(`${reportToday}T00:00:00Z`);
+  reportWeekAgo.setUTCDate(reportWeekAgo.getUTCDate() - 6);
+  const [fromDate, setFromDate] = useState(reportWeekAgo.toISOString().slice(0, 10));
+  const [toDate, setToDate] = useState(reportToday);
+  const [outcome, setOutcome] = useState('');
+  const [data, setData] = useState<LoginAccessReport>();
+  const [reportPeriod, setReportPeriod] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const generateReport = async () => {
+    if (!fromDate || !toDate || fromDate > toDate) {
+      setError('Selecciona fechas válidas para el reporte.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    setData(undefined);
+    try {
+      const { data: result } = await api.get<LoginAccessReport>('/api/access-logs', {
+        params: { from: fromDate, to: toDate, ...(outcome ? { outcome } : {}) }
+      });
+      setData(result);
+      setReportPeriod(`${fromDate} al ${toDate} · ${outcome === 'success' ? 'Correctos' : outcome === 'failed' ? 'Fallidos' : 'Todos los estados'}`);
+    } catch (requestError) {
+      setError(apiError(requestError));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return <Stack spacing={3}>
-    <Header title="Ingresos de usuarios" onRefresh={reload} />
-    <StatusBar loading={loading} error={error} />
-    {data && <Grid container spacing={2}>
-      <Grid item xs={6} md={3}><Metric label="Total registros" value={data.totalAccesses} /></Grid>
-      <Grid item xs={6} md={3}><Metric label="Ingresos correctos" value={data.successfulAccesses} /></Grid>
-      <Grid item xs={6} md={3}><Metric label="Intentos fallidos" value={data.failedAccesses} /></Grid>
-      <Grid item xs={6} md={3}><Metric label="Hoy" value={data.todayAccesses} /></Grid>
-    </Grid>}
-    {data && <Card><CardContent>
-      <Stack spacing={2}>
-        <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', md: 'center' }} gap={1}>
-          <Box>
-            <Typography variant="h5" fontWeight={900}>Ultimos accesos</Typography>
-            <Typography color="text.secondary" fontSize={14}>
-              {data.lastAccessAt ? `Ultimo ingreso registrado: ${formatLocalDateTime(data.lastAccessAt)}` : 'Aun no hay ingresos registrados.'}
-            </Typography>
-          </Box>
-          <Chip label="Auditoria de plataforma" color="primary" variant="outlined" />
-        </Stack>
-        <EntityTable
-          compact
-          headers={['Fecha', 'Usuario', 'Empresa', 'Estado', 'IP', 'Navegador']}
-          empty="No hay ingresos registrados"
-          rows={data.items.map((item) => [
-            <Box>
-              <Typography fontWeight={900}>{formatLocalDateTime(item.accessedAt)}</Typography>
-              <Typography color="text.secondary" fontSize={12}>{item.login}</Typography>
-            </Box>,
-            <Box>
-              <Typography fontWeight={900}>{item.userName}</Typography>
-              <Typography color="text.secondary" fontSize={12}>{item.email ?? '-'}</Typography>
-            </Box>,
-            item.companyName,
-            <Stack direction="row" spacing={.75} alignItems="center" flexWrap="wrap">
-              <StatusChip label={item.successful ? 'Correcto' : 'Fallido'} tone={item.successful ? 'success' : 'error'} />
-              {!item.successful && item.failureReason && <Typography color="error.main" fontSize={12}>{item.failureReason}</Typography>}
-            </Stack>,
-            item.ipAddress ?? '-',
-            <Tooltip title={item.userAgent ?? ''}>
-              <Typography fontSize={12.5} color="text.secondary" noWrap>{item.userAgent ?? '-'}</Typography>
-            </Tooltip>
-          ])}
-        />
+    <Header title="Ingresos de usuarios" />
+    <Card><CardContent><Stack spacing={2}>
+      <Box>
+        <Typography variant="h5" fontWeight={900}>Generar reporte de accesos</Typography>
+        <Typography color="text.secondary" fontSize={14}>Elige un periodo de hasta 31 días. Los registros se consultan solo cuando generas el reporte.</Typography>
+      </Box>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
+        <TextField type="date" label="Desde" value={fromDate} onChange={(event) => { setFromDate(event.target.value); setData(undefined); }} InputLabelProps={{ shrink: true }} />
+        <TextField type="date" label="Hasta" value={toDate} onChange={(event) => { setToDate(event.target.value); setData(undefined); }} InputLabelProps={{ shrink: true }} />
+        <TextField select label="Estado" value={outcome} onChange={(event) => { setOutcome(event.target.value); setData(undefined); }} sx={{ minWidth: 160 }}>
+          <MenuItem value="">Todos</MenuItem><MenuItem value="success">Correctos</MenuItem><MenuItem value="failed">Fallidos</MenuItem>
+        </TextField>
+        <Button variant="contained" disabled={loading} onClick={() => void generateReport()}>{loading ? 'Generando...' : 'Generar reporte'}</Button>
       </Stack>
-    </CardContent></Card>}
+      <StatusBar loading={loading} error={error} />
+    </Stack></CardContent></Card>
+    {data && <Card><CardContent><Stack spacing={2}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} gap={1}>
+        <Box><Typography variant="h6" fontWeight={900}>Reporte listo para imprimir</Typography>
+          <Typography color="text.secondary" fontSize={13}>{reportPeriod} · {data.items.length} registros</Typography></Box>
+        <Button variant="outlined" startIcon={<Download />} onClick={() => window.print()} disabled={data.items.length === 0}>Imprimir o guardar como PDF</Button>
+      </Stack>
+      {data.items.length === 0 && <Alert severity="info">No se encontraron accesos en el periodo seleccionado.</Alert>}
+      <Typography fontSize={13} color="text.secondary">Elige «Guardar como PDF» en el diálogo de impresión si necesitas descargarlo.</Typography>
+    </Stack></CardContent></Card>}
+    {data && data.items.length > 0 && <Box className="accessReportPrint">
+      <header><h1>Reporte de ingresos de usuarios</h1><p>Periodo: {reportPeriod}</p><p>Generado: {formatLocalDateTime(new Date().toISOString())}</p></header>
+      <div className="accessReportTotals">
+        <span>Total: <strong>{data.totalAccesses}</strong></span>
+        <span>Correctos: <strong>{data.successfulAccesses}</strong></span>
+        <span>Fallidos: <strong>{data.failedAccesses}</strong></span>
+      </div>
+      <table><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Empresa</th><th>Resultado</th><th>IP</th><th>Navegador</th></tr></thead>
+        <tbody>{data.items.map((item) => <tr key={item.id}>
+          <td>{item.accessedAt.replace('T', ' ').slice(0, 16)}<br />{item.login}</td>
+          <td><strong>{item.userName}</strong><br />{item.email ?? '-'}</td>
+          <td>{item.companyName}</td>
+          <td>{item.successful ? 'Correcto' : 'Fallido'}{!item.successful && item.failureReason ? ` · ${item.failureReason}` : ''}</td>
+          <td>{item.ipAddress ?? '-'}</td>
+          <td>{item.userAgent ?? '-'}</td>
+        </tr>)}</tbody>
+      </table>
+    </Box>}
   </Stack>;
 }
 
