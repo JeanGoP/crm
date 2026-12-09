@@ -5399,69 +5399,61 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
       };
       const selectedItems = quoteItems.filter((item) => item.productId);
       const clientName = [v.customerFirstName, v.customerMiddleName, v.customerLastName, v.customerSecondLastName].filter(Boolean).join(' ');
-      return <Stack key={quoteResetVersion} spacing={2.5}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
-          <Typography variant="body2" color="text.secondary">Si vas a cotizar para otro cliente, puedes limpiar los datos y conservar la sede.</Typography>
-          <Button type="button" variant="outlined" startIcon={<Add />} disabled={controls.saving || identityLoading} onClick={() => {
-            if (controls.dirty) setConfirmNewQuote(true);
-            else resetQuote();
-          }}>Limpiar cotización</Button>
-        </Stack>
+      return <Stack key={quoteResetVersion} spacing={{ xs: 2, sm: 2.25 }}>
         <ConfirmDialog open={confirmNewQuote} title="Iniciar nueva cotizacion" text="Se borraran los datos sin guardar del cliente, productos, cuota inicial, cuota extra y observaciones. Se conservara la sede seleccionada. ¿Desea continuar?" confirmLabel="Limpiar y empezar" onClose={() => setConfirmNewQuote(false)} onConfirm={async () => resetQuote()} />
-        <Paper component="section" aria-labelledby="quote-client" variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 }, bgcolor: uiSurface }}>
-          <Stack spacing={2}>
-            <Typography id="quote-client" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Datos del cliente</Typography>
+        <Paper component="section" aria-labelledby="quote-client" variant="outlined" sx={{ p: { xs: 1.5, sm: 2 }, bgcolor: uiSurface }}>
+          <Stack spacing={{ xs: 1.5, sm: 1.75 }}>
+            <Stack direction="row" useFlexGap flexWrap="wrap" justifyContent="space-between" alignItems="center" gap={.75}>
+              <Typography id="quote-client" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Datos del cliente</Typography>
+              <Tooltip title="Limpia los datos para otro cliente y conserva la sede seleccionada.">
+                <span><Button type="button" size="small" variant="outlined" disabled={controls.saving || identityLoading} onClick={() => {
+                  if (controls.dirty) setConfirmNewQuote(true);
+                  else resetQuote();
+                }}>Limpiar cotización</Button></span>
+              </Tooltip>
+            </Stack>
             {identityNotice && <Alert severity={identityNotice.type === 'success' ? 'success' : identityNotice.type === 'info' ? 'info' : 'error'}>{identityNotice.text}</Alert>}
-            <Box sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'minmax(180px, .75fr) minmax(160px, 1fr) auto' },
-              gap: 1.5,
-              alignItems: 'center'
-            }}>
-              <TextField select label="Tipo identificacion" value={v.identificationType} onChange={(e) => set({ identificationType: Number(e.target.value) })}>
-                {identificationOptions.map((option) => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
-              </TextField>
-              <TextField
-                label="Numero identificacion"
-                value={v.identificationNumber}
-                onChange={(e) => set({ identificationNumber: e.target.value })}
-              />
-              <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} alignItems="center" sx={{ gridColumn: { sm: '1 / -1', lg: 'auto' } }}>
-                <Button sx={{ flex: { xs: 1, lg: '0 0 auto' } }} variant="contained" startIcon={<AutoAwesome />} disabled={identityLoading || !identificationDigits(v.identificationNumber)} onClick={() => void lookupIdentity(v, set)}>
-                  {identityLoading ? 'Consultando...' : 'Consultar'}
-                </Button>
-                <IdentificationLookupAdornment identification={v.identificationNumber} inline />
-              </Stack>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'start', gap: { xs: 1.25, sm: 1.5 } }}>
+              <Box sx={{
+                display: 'grid', flex: '1 1 600px', maxWidth: 680, minWidth: 0,
+                gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1.05fr) minmax(0, 1fr)', md: 'minmax(0, 1.05fr) minmax(0, 1fr) auto' },
+                gap: 1.25, alignItems: 'center'
+              }}>
+                <TextField select label="Tipo de identificación" value={v.identificationType} onChange={(e) => set({ identificationType: Number(e.target.value) })}>
+                  {identificationOptions.map((option) => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
+                </TextField>
+                <TextField label="N.º de identificación" value={v.identificationNumber} onChange={(e) => set({ identificationNumber: e.target.value })} />
+                <Stack direction="row" useFlexGap flexWrap="wrap" gap={.75} alignItems="center" sx={{ gridColumn: { sm: '1 / -1', md: 'auto' } }}>
+                  <Button size="small" sx={{ flex: { xs: 1, sm: '0 0 auto' } }} variant="contained" startIcon={<AutoAwesome />} disabled={identityLoading || !identificationDigits(v.identificationNumber)} onClick={() => void lookupIdentity(v, set)}>
+                    {identityLoading ? 'Consultando...' : 'Consultar'}
+                  </Button>
+                  <IdentificationLookupAdornment identification={v.identificationNumber} inline />
+                </Stack>
+              </Box>
+              <Box sx={{ display: 'grid', flex: { xs: '1 1 100%', md: '0 1 285px' }, maxWidth: { xs: 380, md: 285 }, minWidth: 0, gridTemplateColumns: '82px minmax(0, 1fr)', gap: 1.25 }}>
+                <TextField fullWidth label="Indicativo" value={v.phoneCountryCode} onChange={(e) => set({ phoneCountryCode: e.target.value })} />
+                <TextField fullWidth required label="Teléfono / WhatsApp" value={v.phoneNumber} onChange={(e) => set({ phoneNumber: e.target.value })} />
+              </Box>
             </Box>
-            <FieldGrid columns={4}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' }, maxWidth: 980, gap: 1.25, '& > *': { minWidth: 0 } }}>
               <TextField fullWidth required label="Primer nombre" value={v.customerFirstName} onChange={(e) => set({ customerFirstName: quoteCustomerName(e.target.value), customerFirstNames: fullFirstNames(quoteCustomerName(e.target.value), v.customerMiddleName) })} />
               <TextField fullWidth label="Segundo nombre" value={v.customerMiddleName} onChange={(e) => set({ customerMiddleName: quoteCustomerName(e.target.value), customerFirstNames: fullFirstNames(v.customerFirstName, quoteCustomerName(e.target.value)) })} />
               <TextField fullWidth required label="Primer apellido" value={v.customerLastName} onChange={(e) => set({ customerLastName: quoteCustomerName(e.target.value), customerLastNames: fullLastNames(quoteCustomerName(e.target.value), v.customerSecondLastName) })} />
               <TextField fullWidth label="Segundo apellido" value={v.customerSecondLastName} onChange={(e) => set({ customerSecondLastName: quoteCustomerName(e.target.value), customerLastNames: fullLastNames(v.customerLastName, quoteCustomerName(e.target.value)) })} />
-            </FieldGrid>
-            <Box sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: '140px minmax(260px, 1fr)' },
-              gap: 1.5,
-              maxWidth: { md: 620 }
-            }}>
-              <TextField fullWidth label="Indicativo" value={v.phoneCountryCode} onChange={(e) => set({ phoneCountryCode: e.target.value })} />
-              <TextField fullWidth required label="Telefono / WhatsApp" value={v.phoneNumber} onChange={(e) => set({ phoneNumber: e.target.value })} />
             </Box>
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, gap: 1.5 }}>
-
-              <TextField fullWidth required select label="Sede" value={selectedSalesPointId} disabled={!canChooseSalesPoint} onChange={(e) => {
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'minmax(0, 1.25fr) minmax(0, .85fr) minmax(0, 1fr)' }, maxWidth: 820, gap: 1.25, alignItems: 'start', '& > *': { minWidth: 0 } }}>
+              <TextField fullWidth required select label="Sede" value={selectedSalesPointId} disabled={!canChooseSalesPoint} sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }} onChange={(e) => {
                 const salesPointId = e.target.value;
                 const firstRateId = salesPoints.find((salesPoint) => salesPoint.id === salesPointId)?.rates.find((rate) => rate.active)?.id ?? '';
                 set({ salesPointId, salesPointRateId: firstRateId });
-              }} helperText={canChooseSalesPoint ? 'Seleccione la sede donde se realizara la cotizacion.' : 'Sede asignada al vendedor.'}>
+              }} helperText={canChooseSalesPoint ? undefined : 'Sede asignada al vendedor.'}>
                 {salesPoints.map((salesPoint) => <MenuItem key={salesPoint.id} value={salesPoint.id}>{salesPoint.name} - {salesPoint.city}</MenuItem>)}
               </TextField>
               <TextField fullWidth select label="Modalidad de pago" value={v.isCash ? 'cash' : 'credit'} onChange={(e) => set({ isCash: e.target.value === 'cash' })}>
                 <MenuItem value="credit">Crédito</MenuItem>
                 <MenuItem value="cash">Contado</MenuItem>
               </TextField>
-              {!v.isCash && <TextField fullWidth required select label="Tasa de financiacion" value={selectedSalesPointRateId} disabled={!selectedSalesPointId || salesPointRates.length === 0} onChange={(e) => set({ salesPointRateId: e.target.value })} helperText={salesPointRates.length ? 'Tasas activas configuradas para la sede seleccionada.' : 'La sede seleccionada no tiene tasas activas.'}>
+              {!v.isCash && <TextField fullWidth required select label="Tasa de financiación" value={selectedSalesPointRateId} disabled={!selectedSalesPointId || salesPointRates.length === 0} onChange={(e) => set({ salesPointRateId: e.target.value })} helperText={salesPointRates.length ? undefined : 'Esta sede no tiene tasas activas.'}>
                 {salesPointRates.map((rate) => <MenuItem key={rate.id} value={rate.id}>{rate.name}</MenuItem>)}
               </TextField>}
             </Box>
