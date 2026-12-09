@@ -50,6 +50,7 @@ import { CreditFormDetailsFields, type CreditFormDetails } from './CreditFormDet
 import { NotificationCenter } from './NotificationCenter';
 import { CommercialReportsPdfPage } from './CommercialReportsPdfPage';
 import { QuoteDraftPage, type DraftPageConfig } from './QuoteDraftPage';
+import { RecordFormPage, RecordFormSection, useRecordForm } from './RecordFormPage';
 import { PageHeader as Header } from './PageHeader';
 import { uiAccent, uiBorder, uiCardShadow, uiForest, uiHeroGradient, uiHeroText, uiInk, uiMint, uiMintBorder, uiMuted, uiPage, uiPrimary, uiPrimaryDark, uiSoft, uiSurface } from './designTokens';
 import { useAuthStore } from './store';
@@ -868,7 +869,7 @@ function DashboardMiniStat({ label, value, light = false, tone = 'default' }: { 
 
 function CustomersPage() {
   const { data: rows = [], loading, error, reload, setData } = useResource<Customer[]>('/api/customers', []);
-  const [form, setForm] = useState<FormMode<Customer>>({ open: false });
+  const [form, setForm] = useRecordForm<Customer>('cliente', rows);
   const [confirm, setConfirm] = useState<Customer>();
   const [notice, setNotice] = useState<Notice>();
   const [search, setSearch] = useState('');
@@ -935,7 +936,6 @@ function CustomersPage() {
       : await api.post<Customer>('/api/customers', body);
     setData(form.item ? rows.map((x) => x.id === data.id ? data : x) : [data, ...rows]);
     setNotice({ type: 'success', text: form.item ? 'Cliente actualizado.' : 'Cliente creado.' });
-    setForm({ open: false });
   };
 
   const remove = async () => {
@@ -945,6 +945,10 @@ function CustomersPage() {
     setNotice({ type: 'success', text: 'Cliente eliminado.' });
     setConfirm(undefined);
   };
+
+  if (form.open) return form.requestedId && !form.item
+    ? <RecordFormUnavailable title="Editar cliente" loading={loading} error={error} onBack={() => setForm({ open: false })} />
+    : <CustomerEditor key={form.key} form={form} onClose={() => setForm({ open: false })} onSave={save} />;
 
   return <Stack spacing={3}>
     <Header title="Clientes" action="Nuevo cliente" onAction={() => setForm({ open: true })} onRefresh={reload} />
@@ -985,7 +989,6 @@ function CustomersPage() {
     <CustomersTable key={`${search}|${customerView}`} rows={filteredRows} total={rows.length} filtered={!!search || customerView !== 'all'}
       onView={customer => navigate(`/clientes/${customer.id}`)} onEdit={customer => setForm({ open: true, item: customer })}
       onDelete={canDelete ? customer => setConfirm(customer) : undefined} />
-    <CustomerDialog form={form} onClose={() => setForm({ open: false })} onSave={save} />
     <ConfirmDialog title="Eliminar cliente" text={`Se eliminara ${confirm?.name}.`} open={!!confirm} onClose={() => setConfirm(undefined)} onConfirm={remove} />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
   </Stack>;
@@ -996,13 +999,12 @@ function Customer360Page() {
   const navigate = useNavigate();
   const { data, loading, error, reload } = useResource<Customer360>(`/api/customers/${id}/summary`);
   const customer = data?.customer;
-  const [activityForm, setActivityForm] = useState<FormMode<Activity>>({ open: false });
+  const [activityForm, setActivityForm] = useRecordForm<Activity>('seguimiento');
   const [notice, setNotice] = useState<Notice>();
 
   const saveActivity = async (payload: typeof emptyActivity) => {
     await api.post<Activity>('/api/activities', toActivityPayload(payload));
     setNotice({ type: 'success', text: 'Seguimiento registrado.' });
-    setActivityForm({ open: false });
     reload();
   };
 
@@ -1031,6 +1033,12 @@ function Customer360Page() {
   const nextActionLabel = nextActivity
     ? `${nextActivity.title} - ${new Date(nextActivity.scheduledAt).toLocaleString()}`
     : 'Programar seguimiento';
+
+  if (activityForm.open) {
+    if (!customer || activityForm.requestedId) return <RecordFormUnavailable title="Nuevo seguimiento" loading={loading} error={error} onBack={() => setActivityForm({ open: false })} />;
+    const seeded = { ...activityForm, item: activityForm.item ?? { ...emptyActivity, title: `Seguimiento: ${customer.name}`, customerId: customer.id } as Activity };
+    return <ActivityDialog key={activityForm.key} form={seeded} customers={[customer]} deals={deals} onClose={() => setActivityForm({ open: false })} onSave={saveActivity} />;
+  }
 
   return <Stack spacing={3}>
     <Header
@@ -1204,7 +1212,6 @@ function Customer360Page() {
         </CardContent></Card>
       </Grid>
     </Grid>
-    <ActivityDialog form={activityForm} customers={customer ? [customer] : []} deals={data?.deals ?? []} onClose={() => setActivityForm({ open: false })} onSave={saveActivity} />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
   </Stack>;
 }
@@ -1467,12 +1474,12 @@ function ProductDraftResource({ productId }: { productId?: string }) {
 function CommercialInventoryPage() {
   const { data: rows = [], loading, error, reload, setData } = useResource<CommercialInventory[]>('/api/commercial-inventory', []);
   const { data: summary = [], reload: reloadSummary } = useResource<CommercialInventorySummary[]>('/api/commercial-inventory/summary', []);
-  const { data: products = [] } = useResource<Product[]>('/api/products', []);
-  const { data: salesPoints = [] } = useResource<SalesPoint[]>('/api/sales-points', []);
+  const { data: products = [], loading: productsLoading, error: productsError } = useResource<Product[]>('/api/products', []);
+  const { data: salesPoints = [], loading: pointsLoading, error: pointsError } = useResource<SalesPoint[]>('/api/sales-points', []);
   const { data: customers = [] } = useResource<Customer[]>('/api/customers', []);
   const { data: quotes = [] } = useResource<Quote[]>('/api/quotes', []);
   const { data: applications = [] } = useResource<CreditApplication[]>('/api/credit-applications', []);
-  const [form, setForm] = useState<FormMode<CommercialInventory>>({ open: false });
+  const [form, setForm] = useRecordForm<CommercialInventory>('unidad', rows);
   const [reserveForm, setReserveForm] = useState<FormMode<CommercialInventory>>({ open: false });
   const [notice, setNotice] = useState<Notice>();
   const canManage = useCanManage();
@@ -1499,7 +1506,6 @@ function CommercialInventoryPage() {
     setData(form.item ? rows.map((x) => x.id === data.id ? data : x) : [data, ...rows]);
     await reloadSummary();
     setNotice({ type: 'success', text: form.item ? 'Unidad actualizada.' : 'Unidad registrada.' });
-    setForm({ open: false });
   };
 
   const reserve = async (payload: typeof emptyInventoryReservation) => {
@@ -1524,6 +1530,17 @@ function CommercialInventoryPage() {
     await reloadSummary();
     setNotice({ type: 'success', text: action === 'release' ? 'Separacion liberada.' : 'Unidad marcada como vendida.' });
   };
+
+  if (form.open) {
+    const close = () => setForm({ open: false });
+    const pending = productsLoading || pointsLoading || (!!form.requestedId && !form.item && loading);
+    const formError = productsError || pointsError || (form.requestedId && !form.item ? error : undefined);
+    if (!canManage || pending || formError || (form.requestedId && !form.item)) return <RecordFormUnavailable
+      title={form.requestedId ? 'Editar unidad de inventario' : 'Nueva unidad de inventario'} loading={canManage && pending}
+      error={canManage ? formError : 'No tienes permiso para gestionar unidades de inventario.'} onBack={close} />;
+    return <CommercialInventoryDialog form={form} products={products.filter((x) => x.active || x.id === form.item?.productId)}
+      salesPoints={salesPoints.filter((x) => x.active || x.id === form.item?.salesPointId)} onClose={close} onSave={save} />;
+  }
 
   return <Stack spacing={3}>
     <Header title="Inventario comercial" action={canManage ? 'Nueva unidad' : undefined} onAction={() => setForm({ open: true })} onRefresh={refreshAll} />
@@ -1568,7 +1585,6 @@ function CommercialInventoryPage() {
         </Stack>
       ])}
     />
-    <CommercialInventoryDialog form={form} products={products.filter((x) => x.active)} salesPoints={salesPoints.filter((x) => x.active)} onClose={() => setForm({ open: false })} onSave={save} />
     <InventoryReservationDialog form={reserveForm} customers={customers} quotes={quotes} applications={applications} onClose={() => setReserveForm({ open: false })} onSave={reserve} />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
   </Stack>;
@@ -2783,33 +2799,37 @@ function CreditStudySummary({ application, canManage, canValidateInitial, canMan
 
 function CollectionOrdersPage() {
   const { data: rows = [], loading, error, reload, setData } = useResource<CollectionOrder[]>('/api/collection-orders', []);
-  const { data: applications = [] } = useResource<CreditApplication[]>('/api/credit-applications', []);
-  const [form, setForm] = useState<FormMode<CollectionOrder>>({ open: false });
+  const { data: applications = [], loading: applicationsLoading, error: applicationsError } = useResource<CreditApplication[]>('/api/credit-applications', []);
+  const [form, setForm] = useRecordForm<CollectionOrder>('orden', rows);
   const [notice, setNotice] = useState<Notice>();
-  const eligibleApplications = applications.filter((x) => ![6, 9].includes(x.status));
+  const eligibleApplications = applications.filter((x) => ![6, 9].includes(x.status) || x.id === form.item?.creditApplicationId);
 
   const save = async (payload: typeof emptyCollectionOrder) => {
-    try {
-      const body = {
-        creditApplicationId: payload.creditApplicationId,
-        dueDate: new Date(`${payload.dueDate}T00:00:00`).toISOString(),
-        vehicleAmount: Number(payload.vehicleAmount),
-        documentsAmount: Number(payload.documentsAmount),
-        advanceAmount: Number(payload.advanceAmount),
-        paidAmount: Number(payload.paidAmount),
-        status: Number(payload.status),
-        notes: payload.notes || null
-      };
-      const { data } = form.item
-        ? await api.put<CollectionOrder>(`/api/collection-orders/${form.item.id}`, body)
-        : await api.post<CollectionOrder>('/api/collection-orders', body);
-      setData(form.item ? rows.map((x) => x.id === data.id ? data : x) : [data, ...rows]);
-      setNotice({ type: 'success', text: form.item ? 'Orden actualizada.' : 'Orden de recaudo emitida.' });
-      setForm({ open: false });
-    } catch (err) {
-      setNotice({ type: 'error', text: apiError(err) });
-    }
+    const body = {
+      creditApplicationId: payload.creditApplicationId,
+      dueDate: new Date(`${payload.dueDate}T00:00:00`).toISOString(),
+      vehicleAmount: Number(payload.vehicleAmount),
+      documentsAmount: Number(payload.documentsAmount),
+      advanceAmount: Number(payload.advanceAmount),
+      paidAmount: Number(payload.paidAmount),
+      status: Number(payload.status),
+      notes: payload.notes || null
+    };
+    const { data } = form.item
+      ? await api.put<CollectionOrder>(`/api/collection-orders/${form.item.id}`, body)
+      : await api.post<CollectionOrder>('/api/collection-orders', body);
+    setData(form.item ? rows.map((x) => x.id === data.id ? data : x) : [data, ...rows]);
+    setNotice({ type: 'success', text: form.item ? 'Orden actualizada.' : 'Orden de recaudo emitida.' });
   };
+
+  if (form.open) {
+    const close = () => setForm({ open: false });
+    const pending = applicationsLoading || (!!form.requestedId && !form.item && loading);
+    const formError = applicationsError || (form.requestedId && !form.item ? error : undefined);
+    if (pending || formError || (form.requestedId && !form.item)) return <RecordFormUnavailable
+      title={form.requestedId ? 'Editar orden de recaudo' : 'Nueva orden de recaudo'} loading={pending} error={formError} onBack={close} />;
+    return <CollectionOrderDialog form={form} applications={eligibleApplications} onClose={close} onSave={save} />;
+  }
 
   return <Stack spacing={3}>
     <Header title="Órdenes de recaudo" action="Nueva orden" onAction={() => setForm({ open: true })} onRefresh={reload} />
@@ -2834,7 +2854,6 @@ function CollectionOrdersPage() {
         <Actions onEdit={() => setForm({ open: true, item: r })} />
       ])}
     />
-    <CollectionOrderDialog form={form} applications={eligibleApplications} onClose={() => setForm({ open: false })} onSave={save} />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
   </Stack>;
 }
@@ -2851,11 +2870,13 @@ function CollectionOrderDialog({ form, applications, onClose, onSave }: DialogPr
     notes: form.item.notes ?? ''
   } : { ...emptyCollectionOrder, creditApplicationId: applications[0]?.id ?? '' };
 
-  return <FormDialog title={form.item ? 'Editar orden de recaudo' : 'Nueva orden de recaudo'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} maxWidth="md">
+  return <RecordFormPage title={form.item ? 'Editar orden de recaudo' : 'Nueva orden de recaudo'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}
+    sections={[{ id: 'order-link', label: 'Solicitud' }, { id: 'order-amounts', label: 'Valores' }, { id: 'order-notes', label: 'Observaciones' }]}>
     {(v, set) => {
       const application = applications.find((x) => x.id === v.creditApplicationId);
       const total = Number(v.vehicleAmount) + Number(v.documentsAmount) + Number(v.advanceAmount);
       return <Stack spacing={2}>
+        <RecordFormSection id="order-link" title="Solicitud y vencimiento">
         <FieldGrid>
           <TextField required select label="Solicitud" value={v.creditApplicationId} onChange={(e) => {
             const selected = applications.find((x) => x.id === e.target.value);
@@ -2870,6 +2891,8 @@ function CollectionOrderDialog({ form, applications, onClose, onSave }: DialogPr
           <TextField required label="Fecha vencimiento" type="date" value={v.dueDate} onChange={(e) => set({ dueDate: e.target.value })} InputLabelProps={{ shrink: true }} />
         </FieldGrid>
         {application && <Alert severity="info">Solicitud {application.number}: {application.customerName} · {creditStatus(application.status)}</Alert>}
+        </RecordFormSection>
+        <RecordFormSection id="order-amounts" title="Valores y estado del recaudo">
         <FieldGrid columns={3}>
           <CurrencyField label="Vehiculo" value={v.vehicleAmount} onChange={amount => set({ vehicleAmount: amount })} />
           <CurrencyField label="Documentos" value={v.documentsAmount} onChange={amount => set({ documentsAmount: amount })} />
@@ -2882,50 +2905,58 @@ function CollectionOrderDialog({ form, applications, onClose, onSave }: DialogPr
             {[1, 2, 3, 4, 5].map((x) => <MenuItem key={x} value={x}>{collectionOrderStatus(x)}</MenuItem>)}
           </TextField>
         </FieldGrid>
+        </RecordFormSection>
+        <RecordFormSection id="order-notes" title="Observaciones">
         <TextField label="Observaciones" value={v.notes} onChange={(e) => set({ notes: e.target.value })} multiline minRows={2} />
+        </RecordFormSection>
       </Stack>;
     }}
-  </FormDialog>;
+  </RecordFormPage>;
 }
 
 function ProceduresPage() {
   const { data: rows = [], loading, error, reload, setData } = useResource<Procedure[]>('/api/procedures', []);
-  const { data: applications = [] } = useResource<CreditApplication[]>('/api/credit-applications', []);
-  const { data: salesPoints = [] } = useResource<SalesPoint[]>('/api/sales-points', []);
-  const [form, setForm] = useState<FormMode<Procedure>>({ open: false });
+  const { data: applications = [], loading: applicationsLoading, error: applicationsError } = useResource<CreditApplication[]>('/api/credit-applications', []);
+  const { data: salesPoints = [], loading: pointsLoading, error: pointsError } = useResource<SalesPoint[]>('/api/sales-points', []);
+  const [form, setForm] = useRecordForm<Procedure>('tramite', rows);
   const [notice, setNotice] = useState<Notice>();
-  const eligibleApplications = applications.filter((x) => ![6, 9].includes(x.status));
+  const eligibleApplications = applications.filter((x) => ![6, 9].includes(x.status) || x.id === form.item?.creditApplicationId);
 
   const save = async (payload: typeof emptyProcedure) => {
-    try {
-      const body = {
-        creditApplicationId: payload.creditApplicationId,
-        salesPointId: payload.salesPointId || null,
-        type: Number(payload.type),
-        status: Number(payload.status),
-        startDate: new Date(`${payload.startDate}T00:00:00`).toISOString(),
-        estimatedDate: payload.estimatedDate ? new Date(`${payload.estimatedDate}T00:00:00`).toISOString() : null,
-        completedAt: payload.completedAt ? new Date(`${payload.completedAt}T00:00:00`).toISOString() : null,
-        responsible: payload.responsible || null,
-        thirdParty: payload.thirdParty || null,
-        notifyCustomer: !!payload.notifyCustomer,
-        customerNotifiedAt: payload.customerNotifiedAt ? new Date(`${payload.customerNotifiedAt}T00:00:00`).toISOString() : null,
-        notes: payload.notes || null
-      };
-      const { data } = form.item
-        ? await api.put<Procedure>(`/api/procedures/${form.item.id}`, body)
-        : await api.post<Procedure>('/api/procedures', body);
-      setData(form.item ? rows.map((x) => x.id === data.id ? data : x) : [data, ...rows]);
-      setNotice({ type: 'success', text: form.item ? 'Tramite actualizado.' : 'Tramite creado.' });
-      setForm({ open: false });
-    } catch (err) {
-      setNotice({ type: 'error', text: apiError(err) });
-    }
+    const body = {
+      creditApplicationId: payload.creditApplicationId,
+      salesPointId: payload.salesPointId || null,
+      type: Number(payload.type),
+      status: Number(payload.status),
+      startDate: new Date(`${payload.startDate}T00:00:00`).toISOString(),
+      estimatedDate: payload.estimatedDate ? new Date(`${payload.estimatedDate}T00:00:00`).toISOString() : null,
+      completedAt: payload.completedAt ? new Date(`${payload.completedAt}T00:00:00`).toISOString() : null,
+      responsible: payload.responsible || null,
+      thirdParty: payload.thirdParty || null,
+      notifyCustomer: !!payload.notifyCustomer,
+      customerNotifiedAt: payload.customerNotifiedAt ? new Date(`${payload.customerNotifiedAt}T00:00:00`).toISOString() : null,
+      notes: payload.notes || null
+    };
+    const { data } = form.item
+      ? await api.put<Procedure>(`/api/procedures/${form.item.id}`, body)
+      : await api.post<Procedure>('/api/procedures', body);
+    setData(form.item ? rows.map((x) => x.id === data.id ? data : x) : [data, ...rows]);
+    setNotice({ type: 'success', text: form.item ? 'Trámite actualizado.' : 'Trámite creado.' });
   };
 
   const notify = (row: Procedure) => {
     window.open(whatsappUrl(row.customerMobile, row.whatsappMessage), '_blank', 'noopener,noreferrer');
   };
+
+  if (form.open) {
+    const close = () => setForm({ open: false });
+    const pending = applicationsLoading || pointsLoading || (!!form.requestedId && !form.item && loading);
+    const formError = applicationsError || pointsError || (form.requestedId && !form.item ? error : undefined);
+    if (pending || formError || (form.requestedId && !form.item)) return <RecordFormUnavailable
+      title={form.requestedId ? 'Editar trámite' : 'Nuevo trámite'} loading={pending} error={formError} onBack={close} />;
+    return <ProcedureDialog form={form} applications={eligibleApplications}
+      salesPoints={salesPoints.filter((x) => x.active || x.id === form.item?.salesPointId)} onClose={close} onSave={save} />;
+  }
 
   return <Stack spacing={3}>
     <Header title="Trámites" action="Nuevo trámite" onAction={() => setForm({ open: true })} onRefresh={reload} />
@@ -2949,7 +2980,6 @@ function ProceduresPage() {
         <Actions onEdit={() => setForm({ open: true, item: r })} />
       ])}
     />
-    <ProcedureDialog form={form} applications={eligibleApplications} salesPoints={salesPoints.filter((x) => x.active)} onClose={() => setForm({ open: false })} onSave={save} />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
   </Stack>;
 }
@@ -2970,10 +3000,12 @@ function ProcedureDialog({ form, applications, salesPoints, onClose, onSave }: D
     notes: form.item.notes ?? ''
   } : { ...emptyProcedure, creditApplicationId: applications[0]?.id ?? '', salesPointId: salesPoints[0]?.id ?? '' };
 
-  return <FormDialog title={form.item ? 'Editar tramite' : 'Nuevo tramite'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} maxWidth="md">
+  return <RecordFormPage title={form.item ? 'Editar trámite' : 'Nuevo trámite'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}
+    sections={[{ id: 'procedure-data', label: 'Datos' }, { id: 'procedure-dates', label: 'Fechas' }, { id: 'procedure-notify', label: 'Notificación' }]}>
     {(v, set) => {
       const selectedSalesPoint = salesPoints.find((x) => x.id === v.salesPointId);
       return <Stack spacing={2}>
+        <RecordFormSection id="procedure-data" title="Datos del trámite">
         <FieldGrid>
           <TextField required select label="Solicitud" value={v.creditApplicationId} onChange={(e) => set({ creditApplicationId: e.target.value })}>
             {applications.map((x) => <MenuItem key={x.id} value={x.id}>{x.number} - {x.customerName}</MenuItem>)}
@@ -2993,28 +3025,31 @@ function ProcedureDialog({ form, applications, salesPoints, onClose, onSave }: D
           </TextField>
           <TextField label="Responsable interno" value={v.responsible} onChange={(e) => set({ responsible: e.target.value })} />
         </FieldGrid>
+        <TextField label="Tercero / proveedor" value={v.thirdParty} onChange={(e) => set({ thirdParty: e.target.value })} />
+        </RecordFormSection>
+        <RecordFormSection id="procedure-dates" title="Fechas del trámite">
         <FieldGrid columns={3}>
           <TextField label="Fecha inicio" type="date" value={v.startDate} onChange={(e) => set({ startDate: e.target.value })} InputLabelProps={{ shrink: true }} />
           <TextField label="Fecha estimada" type="date" value={v.estimatedDate} onChange={(e) => set({ estimatedDate: e.target.value })} helperText="Dejalo vacio para calcular por sede." InputLabelProps={{ shrink: true }} />
           <TextField label="Fecha finalizacion" type="date" value={v.completedAt} onChange={(e) => set({ completedAt: e.target.value })} InputLabelProps={{ shrink: true }} />
         </FieldGrid>
-        <FieldGrid>
-          <TextField label="Tercero / proveedor" value={v.thirdParty} onChange={(e) => set({ thirdParty: e.target.value })} />
-          <TextField label="Fecha notificacion cliente" type="date" value={v.customerNotifiedAt} onChange={(e) => set({ customerNotifiedAt: e.target.value })} InputLabelProps={{ shrink: true }} />
-        </FieldGrid>
+        </RecordFormSection>
+        <RecordFormSection id="procedure-notify" title="Notificación y observaciones">
+        <TextField label="Fecha notificacion cliente" type="date" value={v.customerNotifiedAt} onChange={(e) => set({ customerNotifiedAt: e.target.value })} InputLabelProps={{ shrink: true }} />
         <FormControlLabel control={<Checkbox checked={v.notifyCustomer} onChange={(e) => set({ notifyCustomer: e.target.checked })} />} label="Notificar cliente por WhatsApp" />
         <TextField label="Observaciones" value={v.notes} onChange={(e) => set({ notes: e.target.value })} multiline minRows={2} />
+        </RecordFormSection>
       </Stack>;
     }}
-  </FormDialog>;
+  </RecordFormPage>;
 }
 
 function MotorcycleDeliveriesPage() {
   const { data: rows = [], loading, error, reload, setData } = useResource<MotorcycleDelivery[]>('/api/motorcycle-deliveries', []);
-  const { data: applications = [] } = useResource<CreditApplication[]>('/api/credit-applications', []);
-  const [form, setForm] = useState<FormMode<MotorcycleDelivery>>({ open: false });
+  const { data: applications = [], loading: applicationsLoading, error: applicationsError } = useResource<CreditApplication[]>('/api/credit-applications', []);
+  const [form, setForm] = useRecordForm<MotorcycleDelivery>('entrega', rows);
   const [notice, setNotice] = useState<Notice>();
-  const eligibleApplications = applications.filter((x) => x.status === 5 || x.status === 7);
+  const eligibleApplications = applications.filter((x) => x.status === 5 || x.status === 7 || x.id === form.item?.creditApplicationId);
 
   const save = async (payload: typeof emptyMotorcycleDelivery) => {
     const body = {
@@ -3038,8 +3073,16 @@ function MotorcycleDeliveriesPage() {
       : await api.post<MotorcycleDelivery>('/api/motorcycle-deliveries', body);
     setData(form.item ? rows.map((x) => x.id === data.id ? data : x) : [data, ...rows]);
     setNotice({ type: 'success', text: form.item ? 'Entrega actualizada.' : 'Entrega registrada.' });
-    setForm({ open: false });
   };
+
+  if (form.open) {
+    const close = () => setForm({ open: false });
+    const pending = applicationsLoading || (!!form.requestedId && !form.item && loading);
+    const formError = applicationsError || (form.requestedId && !form.item ? error : undefined);
+    if (pending || formError || (form.requestedId && !form.item)) return <RecordFormUnavailable
+      title={form.requestedId ? 'Editar entrega' : 'Nueva entrega'} loading={pending} error={formError} onBack={close} />;
+    return <MotorcycleDeliveryDialog form={form} applications={eligibleApplications} onClose={close} onSave={save} />;
+  }
 
   return <Stack spacing={3}>
     <Header title="Entregas de motos" action="Nueva entrega" onAction={() => setForm({ open: true })} onRefresh={reload} />
@@ -3065,7 +3108,6 @@ function MotorcycleDeliveriesPage() {
         <Actions onEdit={() => setForm({ open: true, item: r })} />
       ])}
     />
-    <MotorcycleDeliveryDialog form={form} applications={eligibleApplications} onClose={() => setForm({ open: false })} onSave={save} />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
   </Stack>;
 }
@@ -3152,33 +3194,39 @@ function MotorcycleDeliveryDialog({ form, applications, onClose, onSave }: Dialo
     notes: form.item.notes ?? ''
   } : { ...emptyMotorcycleDelivery, creditApplicationId: applications[0]?.id ?? '' };
 
-  return <FormDialog open={form.open} title={form.item ? 'Editar entrega' : 'Nueva entrega'} initial={initial} onClose={onClose} onSave={onSave}>
+  return <RecordFormPage open={form.open} title={form.item ? 'Editar entrega' : 'Nueva entrega'} initial={initial} onClose={onClose} onSave={onSave}
+    sections={[{ id: 'delivery-data', label: 'Entrega' }, { id: 'delivery-unit', label: 'Unidad' }, { id: 'delivery-proof', label: 'Evidencia' }, { id: 'delivery-checklist', label: 'Checklist' }]}>
     {(v, set) => <>
+      <RecordFormSection id="delivery-data" title="Datos de la entrega">
       <TextField select label="Solicitud aprobada" value={v.creditApplicationId} onChange={(e) => set({ creditApplicationId: e.target.value })} disabled={!!form.item} fullWidth>
         {applications.map((x) => <MenuItem key={x.id} value={x.id}>{x.number} - {x.customerName} - {x.productName}</MenuItem>)}
       </TextField>
-      <Grid container spacing={2}>
-        <Grid item xs={12} md={6}><TextField type="datetime-local" label="Fecha entrega" value={v.deliveryDate} onChange={(e) => set({ deliveryDate: e.target.value })} fullWidth InputLabelProps={{ shrink: true }} /></Grid>
-        <Grid item xs={12} md={6}><TextField label="Asesor responsable" value={v.responsibleAdvisor} onChange={(e) => set({ responsibleAdvisor: e.target.value })} fullWidth /></Grid>
-        <Grid item xs={12} md={6}><TextField label="VIN" value={v.vin} onChange={(e) => set({ vin: e.target.value })} fullWidth /></Grid>
-        <Grid item xs={12} md={6}><TextField label="Numero chasis" value={v.chassisNumber} onChange={(e) => set({ chassisNumber: e.target.value })} fullWidth /></Grid>
-        <Grid item xs={12} md={6}><TextField label="Numero motor" value={v.engineNumber} onChange={(e) => set({ engineNumber: e.target.value })} fullWidth /></Grid>
-        <Grid item xs={12} md={3}><TextField label="Placa" value={v.plate} onChange={(e) => set({ plate: e.target.value })} fullWidth /></Grid>
-        <Grid item xs={12} md={3}><TextField type="number" label="Kilometraje" value={v.deliveryMileage} onChange={(e) => set({ deliveryMileage: e.target.value })} fullWidth /></Grid>
-      </Grid>
+      <FieldGrid>
+        <TextField type="datetime-local" label="Fecha entrega" value={v.deliveryDate} onChange={(e) => set({ deliveryDate: e.target.value })} fullWidth InputLabelProps={{ shrink: true }} />
+        <TextField label="Asesor responsable" value={v.responsibleAdvisor} onChange={(e) => set({ responsibleAdvisor: e.target.value })} fullWidth />
+      </FieldGrid>
       <TextField select label="Estado" value={v.status} onChange={(e) => set({ status: Number(e.target.value) })} fullWidth>
         {[1, 2, 3].map((x) => <MenuItem key={x} value={x}>{deliveryStatus(x)}</MenuItem>)}
       </TextField>
-      <Divider />
-      <Typography variant="subtitle2" fontWeight={900} color="primary">Protocolo digital y evidencia</Typography>
+      </RecordFormSection>
+      <RecordFormSection id="delivery-unit" title="Identificación de la unidad">
+      <FieldGrid columns={3}>
+        <TextField label="VIN" value={v.vin} onChange={(e) => set({ vin: e.target.value })} fullWidth />
+        <TextField label="Numero chasis" value={v.chassisNumber} onChange={(e) => set({ chassisNumber: e.target.value })} fullWidth />
+        <TextField label="Numero motor" value={v.engineNumber} onChange={(e) => set({ engineNumber: e.target.value })} fullWidth />
+        <TextField label="Placa" value={v.plate} onChange={(e) => set({ plate: e.target.value })} fullWidth />
+        <TextField type="number" label="Kilometraje" value={v.deliveryMileage} onChange={(e) => set({ deliveryMileage: e.target.value })} fullWidth />
+      </FieldGrid>
+      </RecordFormSection>
+      <RecordFormSection id="delivery-proof" title="Protocolo digital y evidencia">
       <TextField label="Protocolo por marca" value={v.deliveryProtocol} onChange={(e) => set({ deliveryProtocol: e.target.value })} fullWidth multiline minRows={2} helperText="Si se deja vacio, el sistema aplica un protocolo base segun la marca del producto." />
       <DeliveryPhotoPicker
         value={v.deliveryPhotoDataUrl}
         fileName={v.deliveryPhotoFileName}
         onChange={(deliveryPhotoDataUrl, deliveryPhotoFileName) => set({ deliveryPhotoDataUrl, deliveryPhotoFileName })}
       />
-      <Divider />
-      <Typography variant="subtitle2" fontWeight={900} color="primary">Checklist obligatorio</Typography>
+      </RecordFormSection>
+      <RecordFormSection id="delivery-checklist" title="Checklist obligatorio y seguimiento">
       <Grid container spacing={1}>
         <Grid item xs={12} sm={6}><FormControlLabel control={<Checkbox checked={v.helmetDelivered} onChange={(e) => set({ helmetDelivered: e.target.checked })} />} label="Casco entregado" /></Grid>
         <Grid item xs={12} sm={6}><FormControlLabel control={<Checkbox checked={v.soatDelivered} onChange={(e) => set({ soatDelivered: e.target.checked })} />} label="SOAT entregado" /></Grid>
@@ -3189,8 +3237,9 @@ function MotorcycleDeliveryDialog({ form, applications, onClose, onSave }: Dialo
       </Grid>
       <TextField type="datetime-local" label="Primera revision" value={v.firstServiceScheduledAt} onChange={(e) => set({ firstServiceScheduledAt: e.target.value })} fullWidth InputLabelProps={{ shrink: true }} helperText="Si queda vacia y la entrega se marca como entregada, se agenda automaticamente a 30 dias." />
       <TextField label="Observaciones" value={v.notes} onChange={(e) => set({ notes: e.target.value })} fullWidth multiline minRows={2} />
+      </RecordFormSection>
     </>}
-  </FormDialog>;
+  </RecordFormPage>;
 }
 
 type CreditTemplate = { id: 'solicitud-credito' | 'autorizacion-datos' | 'carta-aprobacion' | 'orden-entrega'; label: string; disabled?: (application: CreditApplication) => boolean; reason?: string };
@@ -3225,7 +3274,7 @@ function CreditTemplateDownloads({ application, onDownload }: { application: Cre
 
 function LeadsPage() {
   const { data: rows = [], loading, error, reload, setData } = useResource<Lead[]>('/api/leads', []);
-  const [form, setForm] = useState<FormMode<Lead>>({ open: false });
+  const [form, setForm] = useRecordForm<Lead>('prospecto', rows);
   const [confirm, setConfirm] = useState<Lead>();
   const [notice, setNotice] = useState<Notice>();
   const canDelete = useCanManage();
@@ -3242,7 +3291,6 @@ function LeadsPage() {
       : await api.post<Lead>('/api/leads', body);
     setData(form.item ? rows.map((x) => x.id === data.id ? data : x) : [data, ...rows]);
     setNotice({ type: 'success', text: form.item ? 'Prospecto actualizado.' : 'Prospecto creado.' });
-    setForm({ open: false });
   };
 
   const convert = async (lead: Lead) => {
@@ -3258,6 +3306,10 @@ function LeadsPage() {
     setNotice({ type: 'success', text: 'Prospecto eliminado.' });
     setConfirm(undefined);
   };
+
+  if (form.open) return form.requestedId && !form.item
+    ? <RecordFormUnavailable title="Editar prospecto" loading={loading} error={error} onBack={() => setForm({ open: false })} />
+    : <LeadDialog key={form.key} form={form} onClose={() => setForm({ open: false })} onSave={save} />;
 
   return <Stack spacing={3}>
     <Header title="Prospectos" action="Nuevo prospecto" onAction={() => setForm({ open: true })} onRefresh={reload} />
@@ -3278,7 +3330,6 @@ function LeadsPage() {
         <Actions onEdit={() => setForm({ open: true, item: r })} onConvert={!r.converted ? () => convert(r) : undefined} onDelete={canDelete ? () => setConfirm(r) : undefined} />
       ])}
     />
-    <LeadDialog form={form} onClose={() => setForm({ open: false })} onSave={save} />
     <ConfirmDialog title="Eliminar prospecto" text={`Se eliminara ${confirm?.name}.`} open={!!confirm} onClose={() => setConfirm(undefined)} onConfirm={remove} />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
   </Stack>;
@@ -3287,10 +3338,10 @@ function LeadsPage() {
 function PipelinePage() {
   const { data: stages = [], loading: loadingStages, error: stagesError, reload: reloadStages, setData: setStages } = useResource<DealStage[]>('/api/pipeline/stages', []);
   const { data: deals = [], loading: loadingDeals, error: dealsError, reload: reloadDeals, setData: setDeals } = useResource<Deal[]>('/api/pipeline/deals', []);
-  const { data: customers = [] } = useResource<Customer[]>('/api/customers', []);
-  const [form, setForm] = useState<FormMode<Deal>>({ open: false });
-  const [stageForm, setStageForm] = useState<FormMode<DealStage>>({ open: false });
-  const [activityForm, setActivityForm] = useState<FormMode<Activity>>({ open: false });
+  const { data: customers = [], loading: loadingCustomers, error: customersError } = useResource<Customer[]>('/api/customers', []);
+  const [form, setForm] = useRecordForm<Deal>('venta', deals);
+  const [stageForm, setStageForm] = useRecordForm<DealStage>('etapa', stages);
+  const [activityForm, setActivityForm] = useRecordForm<Activity>('seguimiento');
   const [confirm, setConfirm] = useState<Deal>();
   const [notice, setNotice] = useState<Notice>();
   const [draggingDealId, setDraggingDealId] = useState<string>();
@@ -3313,7 +3364,6 @@ function PipelinePage() {
       : await api.post<Deal>('/api/pipeline/deals', body);
     setDeals(form.item ? deals.map((x) => x.id === data.id ? data : x) : [data, ...deals]);
     setNotice({ type: 'success', text: form.item ? 'Negocio actualizado.' : 'Negocio creado.' });
-    setForm({ open: false });
   };
 
   const saveStage = async (payload: { name: string; order: number; defaultProbability: number; active: boolean }) => {
@@ -3323,7 +3373,6 @@ function PipelinePage() {
       : await api.post<DealStage>('/api/pipeline/stages', body);
     setStages(stageForm.item ? stages.map((x) => x.id === data.id ? data : x) : [...stages, data].sort((a, b) => a.order - b.order));
     setNotice({ type: 'success', text: stageForm.item ? 'Etapa actualizada.' : 'Etapa creada.' });
-    setStageForm({ open: false });
   };
 
   const remove = async () => {
@@ -3337,7 +3386,6 @@ function PipelinePage() {
   const saveActivity = async (payload: typeof emptyActivity) => {
     await api.post<Activity>('/api/activities', toActivityPayload(payload));
     setNotice({ type: 'success', text: 'Actividad registrada.' });
-    setActivityForm({ open: false });
   };
 
   const visibleStages = stages.filter((stage) => stage.active);
@@ -3370,6 +3418,16 @@ function PipelinePage() {
       setNotice({ type: 'error', text: apiError(err) });
     }
   };
+
+  if (form.open) return loadingStages || loadingCustomers || !!stagesError || !!customersError || (form.requestedId && !form.item)
+    ? <RecordFormUnavailable title={form.requestedId ? 'Editar venta' : 'Nueva venta'} loading={loadingStages || loadingCustomers || loadingDeals} error={stagesError || customersError || dealsError} onBack={() => setForm({ open: false })} />
+    : <DealDialog key={form.key} form={form} stages={visibleStages} customers={customers} defaultStageId={defaultStageId} onClose={() => setForm({ open: false })} onSave={saveDeal} />;
+  if (stageForm.open && canManage) return stageForm.requestedId && !stageForm.item
+    ? <RecordFormUnavailable title="Editar etapa" loading={loadingStages} error={stagesError} onBack={() => setStageForm({ open: false })} />
+    : <StageDialog key={stageForm.key} form={stageForm} onClose={() => setStageForm({ open: false })} onSave={saveStage} />;
+  if (activityForm.open) return loadingCustomers || loadingDeals || !!customersError || activityForm.requestedId
+    ? <RecordFormUnavailable title="Nuevo seguimiento" loading={loadingCustomers || loadingDeals} error={customersError || dealsError} onBack={() => setActivityForm({ open: false })} />
+    : <ActivityDialog key={activityForm.key} form={activityForm} customers={customers} deals={deals} onClose={() => setActivityForm({ open: false })} onSave={saveActivity} />;
 
   return <Stack spacing={3}>
     <Header title="Pipeline de ventas a credito" action="Nueva venta" onAction={() => setForm({ open: true })} onRefresh={() => { reloadStages(); reloadDeals(); }} secondaryAction={canManage ? { label: 'Nueva etapa', onClick: () => setStageForm({ open: true }) } : undefined} />
@@ -3436,9 +3494,6 @@ function PipelinePage() {
       </Card>;
       })}
     </Paper>)}</Box>
-    <DealDialog form={form} stages={visibleStages} customers={customers} defaultStageId={defaultStageId} onClose={() => setForm({ open: false })} onSave={saveDeal} />
-    <StageDialog form={stageForm} onClose={() => setStageForm({ open: false })} onSave={saveStage} />
-    <ActivityDialog form={activityForm} customers={customers} deals={deals} onClose={() => setActivityForm({ open: false })} onSave={saveActivity} />
     <ConfirmDialog title="Eliminar negocio" text={`Se eliminara ${confirm?.title}.`} open={!!confirm} onClose={() => setConfirm(undefined)} onConfirm={remove} />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
   </Stack>;
@@ -3446,9 +3501,9 @@ function PipelinePage() {
 
 function ActivitiesPage() {
   const { data: rows = [], loading, error, reload, setData } = useResource<Activity[]>('/api/activities', []);
-  const { data: customers = [] } = useResource<Customer[]>('/api/customers', []);
-  const { data: deals = [] } = useResource<Deal[]>('/api/pipeline/deals', []);
-  const [form, setForm] = useState<FormMode<Activity>>({ open: false });
+  const { data: customers = [], loading: loadingCustomers } = useResource<Customer[]>('/api/customers', []);
+  const { data: deals = [], loading: loadingDeals } = useResource<Deal[]>('/api/pipeline/deals', []);
+  const [form, setForm] = useRecordForm<Activity>('actividad', rows);
   const [confirm, setConfirm] = useState<Activity>();
   const [reschedule, setReschedule] = useState<Activity>();
   const [notice, setNotice] = useState<Notice>();
@@ -3471,7 +3526,6 @@ function ActivitiesPage() {
       : await api.post<Activity>('/api/activities', toActivityPayload(payload));
     setData(form.item ? rows.map((x) => x.id === data.id ? data : x) : [data, ...rows]);
     setNotice({ type: 'success', text: form.item ? 'Actividad actualizada.' : 'Actividad creada.' });
-    setForm({ open: false });
   };
 
   const updateActivity = async (activity: Activity, patch: Partial<Activity>, message: string) => {
@@ -3496,6 +3550,10 @@ function ActivitiesPage() {
     setNotice({ type: 'success', text: 'Actividad eliminada.' });
     setConfirm(undefined);
   };
+
+  if (form.open) return loadingCustomers || loadingDeals || (form.requestedId && !form.item)
+    ? <RecordFormUnavailable title={form.requestedId ? 'Editar actividad' : 'Nueva actividad'} loading={loadingCustomers || loadingDeals || loading} error={error} onBack={() => setForm({ open: false })} />
+    : <ActivityDialog key={form.key} form={form} customers={customers} deals={deals} onClose={() => setForm({ open: false })} onSave={save} />;
 
   return <Stack spacing={3}>
     <Header title="Actividades" action="Nueva actividad" onAction={() => setForm({ open: true })} onRefresh={reload} />
@@ -3549,7 +3607,6 @@ function ActivitiesPage() {
         r.description
       ] }))}
     />
-    <ActivityDialog form={form} customers={customers} deals={deals} onClose={() => setForm({ open: false })} onSave={save} />
     <RescheduleActivityDialog activity={reschedule} onClose={() => setReschedule(undefined)} onSave={saveReschedule} />
     <ConfirmDialog title="Eliminar actividad" text={`Se eliminara ${confirm?.title}.`} open={!!confirm} onClose={() => setConfirm(undefined)} onConfirm={remove} />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
@@ -3739,19 +3796,19 @@ function SettingsPage() {
   const isGlobalAdmin = user?.email?.toLowerCase() === 'admin@demo.com';
   const { data: companies = [], loading: loadingCompanies, error: companiesError, reload: reloadCompanies, setData: setCompanies } = useResource<Company[]>('/api/companies', []);
   const { data: users = [], loading: loadingUsers, error: usersError, reload: reloadUsers, setData: setUsers } = useResource<User[]>('/api/users', []);
-  const { data: products = [] } = useResource<Product[]>('/api/products', []);
+  const { data: products = [], loading: loadingProducts, error: productsError } = useResource<Product[]>('/api/products', []);
   const { data: productCategories = [], loading: loadingProductCategories, error: productCategoriesError, reload: reloadProductCategories, setData: setProductCategories } = useResource<ProductCategory[]>('/api/product-categories', []);
   const { data: financialSettings, loading: loadingFinancialSettings, error: financialSettingsError, reload: reloadFinancialSettings, setData: setFinancialSettings } = useResource<FinancialSettings>('/api/financial-settings');
   const { data: quoteChargeConcepts = [], loading: loadingQuoteChargeConcepts, error: quoteChargeConceptsError, reload: reloadQuoteChargeConcepts, setData: setQuoteChargeConcepts } = useResource<QuoteChargeConcept[]>('/api/quote-charge-concepts', []);
   const { data: salesPoints = [], loading: loadingSalesPoints, error: salesPointsError, reload: reloadSalesPoints, setData: setSalesPoints } = useResource<SalesPoint[]>('/api/sales-points', []);
   const { data: promotions = [], loading: loadingPromotions, error: promotionsError, reload: reloadPromotions, setData: setPromotions } = useResource<Promotion[]>('/api/promotions', []);
-  const [companyForm, setCompanyForm] = useState<FormMode<Company>>({ open: false });
-  const [userForm, setUserForm] = useState<FormMode<User>>({ open: false });
-  const [productCategoryForm, setProductCategoryForm] = useState<FormMode<ProductCategory>>({ open: false });
-  const [financialForm, setFinancialForm] = useState<FormMode<FinancialSettings>>({ open: false });
-  const [quoteChargeConceptForm, setQuoteChargeConceptForm] = useState<FormMode<QuoteChargeConcept>>({ open: false });
-  const [salesPointForm, setSalesPointForm] = useState<FormMode<SalesPoint>>({ open: false });
-  const [promotionForm, setPromotionForm] = useState<FormMode<Promotion>>({ open: false });
+  const [companyForm, setCompanyForm] = useRecordForm<Company>('empresa', companies);
+  const [userForm, setUserForm] = useRecordForm<User>('usuario', users);
+  const [productCategoryForm, setProductCategoryForm] = useRecordForm<ProductCategory>('categoria', productCategories);
+  const [financialForm, setFinancialForm] = useRecordForm<FinancialSettings>('finanzas', financialSettings ? [financialSettings] : []);
+  const [quoteChargeConceptForm, setQuoteChargeConceptForm] = useRecordForm<QuoteChargeConcept>('concepto', quoteChargeConcepts);
+  const [salesPointForm, setSalesPointForm] = useRecordForm<SalesPoint>('sede', salesPoints);
+  const [promotionForm, setPromotionForm] = useRecordForm<Promotion>('promocion', promotions);
   const [notice, setNotice] = useState<Notice>();
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
   const [expandedSettingsGroup, setExpandedSettingsGroup] = useState('empresa');
@@ -3833,7 +3890,6 @@ function SettingsPage() {
       : await api.post<Company>('/api/companies', body);
     setCompanies(companyForm.item ? companies.map((x) => x.id === data.id ? data : x) : [...companies, data].sort((a, b) => a.name.localeCompare(b.name)));
     setNotice({ type: 'success', text: companyForm.item ? 'Empresa actualizada.' : 'Empresa creada con roles y etapas iniciales.' });
-    setCompanyForm({ open: false });
   };
 
   const saveUser = async (payload: typeof emptyUser) => {
@@ -3854,7 +3910,6 @@ function SettingsPage() {
       ? users.map((x) => x.id === data.id ? data : x).sort((a, b) => a.fullName.localeCompare(b.fullName))
       : [...users, data].sort((a, b) => a.fullName.localeCompare(b.fullName)));
     setNotice({ type: 'success', text: userForm.item ? 'Usuario actualizado.' : 'Usuario creado.' });
-    setUserForm({ open: false });
   };
 
   const saveFinancialSettings = async (payload: typeof emptyFinancialSettings) => {
@@ -3871,7 +3926,6 @@ function SettingsPage() {
     const { data } = await api.put<FinancialSettings>('/api/financial-settings', body);
     setFinancialSettings(data);
     setNotice({ type: 'success', text: 'Configuracion financiera actualizada.' });
-    setFinancialForm({ open: false });
   };
 
   const saveProductCategory = async (payload: typeof emptyProductCategory) => {
@@ -3886,7 +3940,6 @@ function SettingsPage() {
       : await api.post<ProductCategory>('/api/product-categories', body);
     setProductCategories(productCategoryForm.item ? productCategories.map((x) => x.id === data.id ? data : x) : [...productCategories, data].sort((a, b) => a.name.localeCompare(b.name)));
     setNotice({ type: 'success', text: productCategoryForm.item ? 'Categoria actualizada.' : 'Categoria creada.' });
-    setProductCategoryForm({ open: false });
   };
 
   const saveQuoteChargeConcept = async (payload: typeof emptyQuoteChargeConcept) => {
@@ -3906,7 +3959,6 @@ function SettingsPage() {
       ? quoteChargeConcepts.map((x) => x.id === data.id ? data : x).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
       : [...quoteChargeConcepts, data].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name)));
     setNotice({ type: 'success', text: quoteChargeConceptForm.item ? 'Concepto actualizado.' : 'Concepto creado.' });
-    setQuoteChargeConceptForm({ open: false });
   };
 
   const saveSalesPoint = async (payload: typeof emptySalesPoint) => {
@@ -3944,7 +3996,6 @@ function SettingsPage() {
       : await api.post<SalesPoint>('/api/sales-points', body);
     setSalesPoints(salesPointForm.item ? salesPoints.map((x) => x.id === data.id ? data : x) : [...salesPoints, data].sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name)));
     setNotice({ type: 'success', text: salesPointForm.item ? 'Sede actualizada.' : 'Sede creada.' });
-    setSalesPointForm({ open: false });
   };
 
   const savePromotion = async (payload: typeof emptyPromotion) => {
@@ -3967,7 +4018,6 @@ function SettingsPage() {
       : await api.post<Promotion>('/api/promotions', body);
     setPromotions(promotionForm.item ? promotions.map((x) => x.id === data.id ? data : x) : [data, ...promotions]);
     setNotice({ type: 'success', text: promotionForm.item ? 'Promocion actualizada.' : 'Promocion creada.' });
-    setPromotionForm({ open: false });
   };
 
   const activeCompanies = companies.filter((x) => x.active);
@@ -3998,6 +4048,68 @@ function SettingsPage() {
 
   useEffect(() => { setUserPage(0); }, [userSearch, userRole]);
   useEffect(() => { if (userPage >= userPageCount) setUserPage(userPageCount - 1); }, [userPage, userPageCount]);
+
+  const editorSection: SettingsSection | undefined = companyForm.open && isAdmin ? 'companies'
+    : userForm.open && isAdmin ? 'users'
+      : financialForm.open && canManage ? 'finance'
+        : salesPointForm.open && canManage ? 'salesPoints'
+          : productCategoryForm.open && canManage ? 'categories'
+            : quoteChargeConceptForm.open && canManage ? 'concepts'
+              : promotionForm.open && canManage ? 'promotions' : undefined;
+
+  useEffect(() => {
+    if (!editorSection) return;
+    setSettingsSection(editorSection);
+    setExpandedSettingsGroup(editorSection === 'companies' || editorSection === 'users' ? 'empresa' : editorSection === 'finance' ? 'finanzas' : 'ventas');
+  }, [editorSection]);
+
+  const editorState = (title: string, loading: boolean, error: string, close: () => void, unavailable: string) =>
+    <Stack spacing={2}>
+      <Header title={title} secondaryAction={{ label: 'Volver a configuración', onClick: close }} />
+      <StatusBar loading={loading} error={error} />
+      {!loading && !error && <Alert severity="warning">{unavailable}</Alert>}
+    </Stack>;
+
+  if (editorSection === 'companies') {
+    const close = () => setCompanyForm({ open: false });
+    if (!companyForm.requestedId && !companyForm.item && !isGlobalAdmin) return editorState('Empresas', false, '', close, 'Solo el administrador global puede crear empresas.');
+    if (companyForm.requestedId && !companyForm.item) return editorState('Editar empresa', loadingCompanies, companiesError, close, 'La empresa no está disponible.');
+    return <CompanyDialog form={companyForm} onClose={close} onSave={saveCompany} />;
+  }
+  if (editorSection === 'users') {
+    const close = () => setUserForm({ open: false });
+    const loading = loadingCompanies || loadingSalesPoints || (!!userForm.requestedId && loadingUsers);
+    const error = companiesError || salesPointsError || (userForm.requestedId ? usersError : '');
+    if (loading || error || (userForm.requestedId && !userForm.item)) return editorState('Usuarios', loading, error, close, 'El usuario no está disponible.');
+    return <UserDialog form={userForm} companies={userDialogCompanies} salesPoints={salesPoints.filter((x) => x.active)} defaultCompanyId={currentCompanyId} onClose={close} onSave={saveUser} />;
+  }
+  if (editorSection === 'finance') {
+    const close = () => setFinancialForm({ open: false });
+    if (loadingFinancialSettings || financialSettingsError || !financialSettings || (financialForm.requestedId && !financialForm.item)) return editorState('Configuración financiera', loadingFinancialSettings, financialSettingsError, close, 'La configuración financiera no está disponible.');
+    return <FinancialSettingsDialog form={{ ...financialForm, item: financialSettings }} onClose={close} onSave={saveFinancialSettings} />;
+  }
+  if (editorSection === 'salesPoints') {
+    const close = () => setSalesPointForm({ open: false });
+    if (salesPointForm.requestedId && !salesPointForm.item) return editorState('Editar sede', loadingSalesPoints, salesPointsError, close, 'La sede no está disponible.');
+    return <SalesPointDialog form={salesPointForm} onClose={close} onSave={saveSalesPoint} />;
+  }
+  if (editorSection === 'categories') {
+    const close = () => setProductCategoryForm({ open: false });
+    if (productCategoryForm.requestedId && !productCategoryForm.item) return editorState('Editar categoría', loadingProductCategories, productCategoriesError, close, 'La categoría no está disponible.');
+    return <ProductCategoryDialog form={productCategoryForm} onClose={close} onSave={saveProductCategory} />;
+  }
+  if (editorSection === 'concepts') {
+    const close = () => setQuoteChargeConceptForm({ open: false });
+    if (quoteChargeConceptForm.requestedId && !quoteChargeConceptForm.item) return editorState('Editar concepto', loadingQuoteChargeConcepts, quoteChargeConceptsError, close, 'El concepto no está disponible.');
+    return <QuoteChargeConceptDialog form={quoteChargeConceptForm} onClose={close} onSave={saveQuoteChargeConcept} />;
+  }
+  if (editorSection === 'promotions') {
+    const close = () => setPromotionForm({ open: false });
+    const loading = loadingProducts || loadingSalesPoints || (!!promotionForm.requestedId && loadingPromotions);
+    const error = productsError || salesPointsError || (promotionForm.requestedId ? promotionsError : '');
+    if (loading || error || (promotionForm.requestedId && !promotionForm.item)) return editorState('Promociones', loading, error, close, 'La promoción no está disponible.');
+    return <PromotionDialog form={promotionForm} products={products.filter((x) => x.active)} salesPoints={salesPoints.filter((x) => x.active)} onClose={close} onSave={savePromotion} />;
+  }
 
   return <Stack spacing={3}>
     <Header title="Configuración" onRefresh={() => { reloadCompanies(); reloadUsers(); reloadProductCategories(); reloadFinancialSettings(); reloadQuoteChargeConcepts(); reloadSalesPoints(); reloadPromotions(); void reloadErpIntegration(); }} />
@@ -4236,15 +4348,17 @@ function SettingsPage() {
     </Stack></CardContent></Card>}
       </Stack>
     </Box>
-    <CompanyDialog form={companyForm} onClose={() => setCompanyForm({ open: false })} onSave={saveCompany} />
-    <SalesPointDialog form={salesPointForm} onClose={() => setSalesPointForm({ open: false })} onSave={saveSalesPoint} />
-    <ProductCategoryDialog form={productCategoryForm} onClose={() => setProductCategoryForm({ open: false })} onSave={saveProductCategory} />
-    <QuoteChargeConceptDialog form={quoteChargeConceptForm} onClose={() => setQuoteChargeConceptForm({ open: false })} onSave={saveQuoteChargeConcept} />
-    <PromotionDialog form={promotionForm} products={products.filter((x) => x.active)} salesPoints={salesPoints.filter((x) => x.active)} onClose={() => setPromotionForm({ open: false })} onSave={savePromotion} />
-    <UserDialog form={userForm} companies={userDialogCompanies} salesPoints={salesPoints.filter((x) => x.active)} defaultCompanyId={currentCompanyId} onClose={() => setUserForm({ open: false })} onSave={saveUser} />
-    <FinancialSettingsDialog form={financialForm} onClose={() => setFinancialForm({ open: false })} onSave={saveFinancialSettings} />
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
   </Stack>;
+}
+
+function SettingsFormSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return <Paper component="section" aria-labelledby={id} variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 }, minWidth: 0 }}>
+    <Stack spacing={1.75}>
+      <Typography id={id} className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>{title}</Typography>
+      {children}
+    </Stack>
+  </Paper>;
 }
 
 function CompanyDialog({ form, onClose, onSave }: DialogProps<Company, typeof emptyCompany>) {
@@ -4257,24 +4371,33 @@ function CompanyDialog({ form, onClose, onSave }: DialogProps<Company, typeof em
     externalInventoryDatabaseName: form.item.externalInventoryDatabaseName ?? '',
     active: form.item.active
   } : emptyCompany;
-  return <FormDialog title={form.item ? 'Editar empresa' : 'Nueva empresa'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}>
-    {(v, set) => <>
+  return <RecordFormPage title={form.item ? 'Editar empresa' : 'Nueva empresa'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} backLabel="Volver a configuración"
+    sections={[{ id: 'empresa-datos', label: 'Datos' }, { id: 'empresa-logos', label: 'Logos' }, { id: 'empresa-inventario', label: 'Inventario' }]}>
+    {(v, set) => <Stack spacing={2.5}>
+      <SettingsFormSection id="empresa-datos" title="Datos de la empresa">
+      <FieldGrid columns={2}>
+      <TextField required label="Nombre" value={v.name} onChange={(e) => set({ name: e.target.value })} />
+      <TextField required label="Subdominio" value={v.subdomain} onChange={(e) => set({ subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} />
+      <TextField label="Dominio personalizado" value={v.customDomain} onChange={(e) => set({ customDomain: e.target.value })} />
+      <TextField select label="Estado" value={String(v.active)} onChange={(e) => set({ active: e.target.value === 'true' })}><MenuItem value="true">Activa</MenuItem><MenuItem value="false">Inactiva</MenuItem></TextField>
+      </FieldGrid>
+      </SettingsFormSection>
+      <SettingsFormSection id="empresa-logos" title="Logos para documentos">
       <Grid container spacing={2}>
         <Grid item xs={12} md={6}><CompanyLogoPicker title="Logo de motos" helper="Cotizaciones y solicitudes de motos. También sirve como logo general si no se configura el otro." value={v.logoDataUrl} onChange={(logoDataUrl) => set({ logoDataUrl })} /></Grid>
         <Grid item xs={12} md={6}><CompanyLogoPicker title="Logo de electrodomésticos" helper="Cotizaciones y solicitudes de electrodomésticos." value={v.applianceLogoDataUrl} onChange={(applianceLogoDataUrl) => set({ applianceLogoDataUrl })} /></Grid>
       </Grid>
-      <TextField required label="Nombre" value={v.name} onChange={(e) => set({ name: e.target.value })} />
-      <TextField required label="Subdominio" value={v.subdomain} onChange={(e) => set({ subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} />
-      <TextField label="Dominio personalizado" value={v.customDomain} onChange={(e) => set({ customDomain: e.target.value })} />
+      </SettingsFormSection>
+      <SettingsFormSection id="empresa-inventario" title="Inventario externo">
       <TextField
         label="Base de datos de inventario"
         value={v.externalInventoryDatabaseName}
         onChange={(e) => set({ externalInventoryDatabaseName: e.target.value.replace(/[^a-zA-Z0-9_]/g, '') })}
         helperText="Base SQL de esta empresa donde existen dbo.Bodega y dbo.INVENTARIOCRM."
       />
-      <TextField select label="Estado" value={String(v.active)} onChange={(e) => set({ active: e.target.value === 'true' })}><MenuItem value="true">Activa</MenuItem><MenuItem value="false">Inactiva</MenuItem></TextField>
-    </>}
-  </FormDialog>;
+      </SettingsFormSection>
+    </Stack>}
+  </RecordFormPage>;
 }
 
 function ProductCategoryDialog({ form, onClose, onSave }: DialogProps<ProductCategory, typeof emptyProductCategory>) {
@@ -4284,10 +4407,14 @@ function ProductCategoryDialog({ form, onClose, onSave }: DialogProps<ProductCat
     quoteAsBundle: form.item.quoteAsBundle,
     active: form.item.active
   } : emptyProductCategory;
-  return <FormDialog title={form.item ? 'Editar categoria' : 'Nueva categoria'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}>
-    {(v, set) => <>
+  return <RecordFormPage title={form.item ? 'Editar categoría' : 'Nueva categoría'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} backLabel="Volver a configuración"
+    sections={[{ id: 'categoria-datos', label: 'Datos' }, { id: 'categoria-uso', label: 'Cotización' }]}>
+    {(v, set) => <Stack spacing={2.5}>
+      <SettingsFormSection id="categoria-datos" title="Datos de la categoría">
       <TextField required label="Nombre" value={v.name} onChange={(e) => set({ name: e.target.value })} />
-      <TextField label="Descripcion" value={v.description} onChange={(e) => set({ description: e.target.value })} multiline minRows={2} />
+      <TextField label="Descripción" value={v.description} onChange={(e) => set({ description: e.target.value })} multiline minRows={2} />
+      </SettingsFormSection>
+      <SettingsFormSection id="categoria-uso" title="Uso en cotizaciones">
       <FormControlLabel
         control={<Checkbox checked={v.quoteAsBundle} onChange={(e) => set({ quoteAsBundle: e.target.checked })} />}
         label="Sumar los artículos de esta categoría en una sola financiación"
@@ -4296,8 +4423,9 @@ function ProductCategoryDialog({ form, onClose, onSave }: DialogProps<ProductCat
         <MenuItem value="true">Activa</MenuItem>
         <MenuItem value="false">Inactiva</MenuItem>
       </TextField>
-    </>}
-  </FormDialog>;
+      </SettingsFormSection>
+    </Stack>}
+  </RecordFormPage>;
 }
 
 function QuoteChargeConceptDialog({ form, onClose, onSave }: DialogProps<QuoteChargeConcept, typeof emptyQuoteChargeConcept>) {
@@ -4311,10 +4439,16 @@ function QuoteChargeConceptDialog({ form, onClose, onSave }: DialogProps<QuoteCh
     active: form.item.active
   } : emptyQuoteChargeConcept;
 
-  return <FormDialog title={form.item ? 'Editar concepto de cotizacion' : 'Nuevo concepto de cotizacion'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} maxWidth="sm">
-    {(v, set) => <Stack spacing={1.5}>
+  return <RecordFormPage title={form.item ? 'Editar concepto de cotización' : 'Nuevo concepto de cotización'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} backLabel="Volver a configuración"
+    sections={[{ id: 'concepto-datos', label: 'Datos' }, { id: 'concepto-calculo', label: 'Cálculo' }]}>
+    {(v, set) => <Stack spacing={2.5}>
+      <SettingsFormSection id="concepto-datos" title="Identificación del concepto">
+      <FieldGrid columns={2}>
       <TextField required label="Nombre visible" value={v.name} onChange={(e) => set({ name: e.target.value })} helperText="Ejemplo: Seguro, Matricula, Impuestos, Formulario, Traspaso." />
       <TextField required label="Codigo" value={v.code} onChange={(e) => set({ code: e.target.value.toUpperCase().replace(/[^A-Z0-9_ -]/g, '').replace(/\s+/g, '_') })} />
+      </FieldGrid>
+      </SettingsFormSection>
+      <SettingsFormSection id="concepto-calculo" title="Cálculo y disponibilidad">
       <FieldGrid columns={2}>
         <TextField fullWidth select label="Grupo de calculo" value={v.calculationGroup} onChange={(e) => set({ calculationGroup: e.target.value })}>
           <MenuItem value="Seguro">Seguro</MenuItem>
@@ -4332,8 +4466,9 @@ function QuoteChargeConceptDialog({ form, onClose, onSave }: DialogProps<QuoteCh
       <CurrencyField label="Valor fijo" value={v.defaultAmount} onChange={amount => set({ defaultAmount: amount })} helperText="Solo se usa cuando el valor sugerido es Valor fijo." />
       <FormControlLabel control={<Checkbox checked={v.active} onChange={(e) => set({ active: e.target.checked })} />} label="Concepto activo" />
       <Alert severity="info">Los conceptos tipo Seguro se suman al seguro de la cotizacion. Los tipo Gasto se suman a gastos, matricula y tramites.</Alert>
+      </SettingsFormSection>
     </Stack>}
-  </FormDialog>;
+  </RecordFormPage>;
 }
 
 function SalesPointDialog({ form, onClose, onSave }: DialogProps<SalesPoint, typeof emptySalesPoint>) {
@@ -4372,7 +4507,8 @@ function SalesPointDialog({ form, onClose, onSave }: DialogProps<SalesPoint, typ
     }
   }, [form.open]);
 
-  return <FormDialog title={form.item ? 'Editar sede' : 'Nueva sede'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} maxWidth="md">
+  return <RecordFormPage title={form.item ? 'Editar sede' : 'Nueva sede'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} backLabel="Volver a configuración"
+    sections={[{ id: 'sede-datos', label: 'Datos' }, { id: 'sede-tasas', label: 'Tasas' }, { id: 'sede-entrega', label: 'Entrega' }, { id: 'sede-inventario', label: 'Inventario' }]}>
     {(v, set) => {
       const selectedWarehouseCodes = parseDelimitedCodes(v.externalInventoryWarehouseCodes);
       const rates = v.rates?.length ? v.rates : [emptySalesPointRate];
@@ -4403,7 +4539,8 @@ function SalesPointDialog({ form, onClose, onSave }: DialogProps<SalesPoint, typ
         set({ externalInventoryWarehouseCodes: next.join(',') });
       };
 
-      return <>
+      return <Stack spacing={2.5}>
+      <SettingsFormSection id="sede-datos" title="Datos de la sede">
       <CompanyLogoPicker title="Logo de marca" helper="PNG, JPG o WebP. Se usara luego en cotizaciones y documentos por sede." value={v.brandLogoDataUrl} onChange={(brandLogoDataUrl) => set({ brandLogoDataUrl })} />
       <Grid container spacing={1.5}>
         <Grid item xs={12} md={6}><TextField fullWidth required label="Nombre de la sede" value={v.name} onChange={(e) => set({ name: e.target.value })} /></Grid>
@@ -4415,21 +4552,24 @@ function SalesPointDialog({ form, onClose, onSave }: DialogProps<SalesPoint, typ
       <Grid container spacing={1.5}>
         <Grid item xs={12}><TextField fullWidth required label="Marca principal" value={v.mainBrand} onChange={(e) => set({ mainBrand: e.target.value })} /></Grid>
       </Grid>
-      <Paper variant="outlined" sx={{ p: 1.5, bgcolor: uiSoft }}>
+      <FormControlLabel control={<Checkbox checked={v.active} onChange={(e) => set({ active: e.target.checked })} />} label="Sede activa" />
+      </SettingsFormSection>
+      <SettingsFormSection id="sede-tasas" title="Tasas disponibles en esta sede">
         <Stack spacing={1.25}>
           <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
-            <Box><Typography variant="subtitle2" fontWeight={900} color="primary">Tasas disponibles en esta sede</Typography><Typography variant="caption" color="text.secondary">El asesor las seleccionara por nombre al crear la cotizacion.</Typography></Box>
+            <Typography variant="body2" color="text.secondary">El asesor las seleccionará por nombre al crear la cotización.</Typography>
             <Button type="button" variant="outlined" startIcon={<Add />} onClick={() => set({ rates: [...rates, { ...emptySalesPointRate, id: '', name: '' }] })}>Agregar tasa</Button>
           </Stack>
-          {rates.map((rate, index) => <Box key={index} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(180px, 1fr) 150px 150px 120px 44px' }, gap: 1, alignItems: 'center' }}>
+          {rates.map((rate, index) => <Box key={index} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'minmax(160px, 1fr) minmax(112px, 150px) minmax(105px, 150px) 100px 44px' }, gap: 1, alignItems: 'center', p: 1.25, border: `1px solid ${uiBorder}`, borderRadius: 2, bgcolor: uiSoft }}>
             <TextField required label="Nombre de la tasa" value={rate.name} onChange={(e) => updateRate(index, { name: e.target.value })} />
             <TextField required type="number" label="Factor mensual (%)" value={rate.factorMonthlyRate} onChange={(e) => updateRate(index, { factorMonthlyRate: Number(e.target.value) })} />
             <TextField required type="number" label="Plazo maximo" value={rate.maxTermMonths} onChange={(e) => updateRate(index, { maxTermMonths: Number(e.target.value) })} />
             <FormControlLabel control={<Checkbox checked={rate.active} onChange={(e) => updateRate(index, { active: e.target.checked })} />} label="Activa" />
-            <IconButton color="error" disabled={rates.length === 1} onClick={() => set({ rates: rates.filter((_, rateIndex) => rateIndex !== index) })}><Delete fontSize="small" /></IconButton>
+            <IconButton color="error" aria-label={`Eliminar tasa ${rate.name || index + 1}`} disabled={rates.length === 1} onClick={() => set({ rates: rates.filter((_, rateIndex) => rateIndex !== index) })}><Delete fontSize="small" /></IconButton>
           </Box>)}
         </Stack>
-      </Paper>
+      </SettingsFormSection>
+      <SettingsFormSection id="sede-entrega" title="Entrega y condiciones comerciales">
       <Grid container spacing={1.5}>
         <Grid item xs={12} md={4}>
           <TextField fullWidth select label="Modalidad de entrega" value={v.deliveryMode} onChange={(e) => set({ deliveryMode: e.target.value })}>
@@ -4444,9 +4584,9 @@ function SalesPointDialog({ form, onClose, onSave }: DialogProps<SalesPoint, typ
         <Grid item xs={12} md={6}><TextField fullWidth label="Tramitador matricula" value={v.registrationAgent} onChange={(e) => set({ registrationAgent: e.target.value })} /></Grid>
         <Grid item xs={12}><TextField fullWidth multiline minRows={2} label="Condiciones comerciales para cotizacion" value={v.commercialTerms} onChange={(e) => set({ commercialTerms: e.target.value })} /></Grid>
       </Grid>
-      <Paper variant="outlined" sx={{ p: 1.5, bgcolor: uiSoft }}>
+      </SettingsFormSection>
+      <SettingsFormSection id="sede-inventario" title="Inventario externo de esta sede">
         <Stack spacing={1.5}>
-          <Typography variant="subtitle2" fontWeight={900} color="primary">Inventario externo de esta sede</Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} alignItems={{ xs: 'stretch', sm: 'center' }} justifyContent="space-between">
             <Typography variant="body2" color="text.secondary">
               Las bodegas se cargan desde la base de inventario configurada en la empresa.
@@ -4477,11 +4617,10 @@ function SalesPointDialog({ form, onClose, onSave }: DialogProps<SalesPoint, typ
             helperText="Se llena al seleccionar bodegas. Tambien puede editarlo manualmente separando codigos con coma."
           />
         </Stack>
-      </Paper>
-      <FormControlLabel control={<Checkbox checked={v.active} onChange={(e) => set({ active: e.target.checked })} />} label="Sede activa" />
-    </>;
+      </SettingsFormSection>
+    </Stack>;
     }}
-  </FormDialog>;
+  </RecordFormPage>;
 }
 
 function CompanyLogoPicker({ value, onChange, title = 'Logo de la empresa', helper = 'PNG, JPG o WebP. Se ajusta automaticamente a 320 x 160 px.' }: { value?: string; onChange: (value: string) => void; title?: string; helper?: string }) {
@@ -4544,9 +4683,10 @@ function PromotionDialog({ form, products, salesPoints, onClose, onSave }: Dialo
     active: form.item.active
   } : emptyPromotion;
 
-  return <FormDialog title={form.item ? 'Editar promocion' : 'Nueva promocion'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} maxWidth="md">
-    {(v, set) => <>
-      <SectionTitle title="Datos de la promocion" />
+  return <RecordFormPage title={form.item ? 'Editar promoción' : 'Nueva promoción'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} backLabel="Volver a configuración"
+    sections={[{ id: 'promocion-datos', label: 'Descuento' }, { id: 'promocion-alcance', label: 'Alcance' }, { id: 'promocion-vigencia', label: 'Vigencia' }]}>
+    {(v, set) => <Stack spacing={2.5}>
+      <SettingsFormSection id="promocion-datos" title="Datos y descuento de la promoción">
       <FieldGrid columns={2}>
         <TextField fullWidth required label="Nombre" value={v.name} onChange={(e) => set({ name: e.target.value })} />
         <TextField fullWidth required label="Codigo" value={v.code} onChange={(e) => set({ code: e.target.value.toUpperCase().replace(/[^A-Z0-9_ -]/g, '').replace(/\s+/g, '_') })} />
@@ -4561,7 +4701,8 @@ function PromotionDialog({ form, products, salesPoints, onClose, onSave }: Dialo
           : <CurrencyField required label="Valor descuento" value={v.discountValue} onChange={discountValue => set({ discountValue })} />}
         <FormControlLabel control={<Checkbox checked={v.active} onChange={(e) => set({ active: e.target.checked })} />} label="Promocion activa" />
       </FieldGrid>
-      <SectionTitle title="Alcance" />
+      </SettingsFormSection>
+      <SettingsFormSection id="promocion-alcance" title="Alcance">
       <FieldGrid columns={2}>
         <TextField fullWidth select label="Producto especifico" value={v.productId} onChange={(e) => set({ productId: e.target.value })}>
           <MenuItem value="">Cualquier producto</MenuItem>
@@ -4581,14 +4722,16 @@ function PromotionDialog({ form, products, salesPoints, onClose, onSave }: Dialo
         <TextField fullWidth label="Marca" value={v.brand} onChange={(e) => set({ brand: e.target.value })} helperText="Opcional. Si se llena, solo aplica a esa marca." />
         <TextField fullWidth label="Color" value={v.color} onChange={(e) => set({ color: e.target.value })} helperText="Opcional. Si se llena, solo aplica a ese color." />
       </FieldGrid>
-      <SectionTitle title="Vigencia" />
+      </SettingsFormSection>
+      <SettingsFormSection id="promocion-vigencia" title="Vigencia">
       <FieldGrid columns={2}>
         <TextField fullWidth required type="date" label="Desde" value={v.validFrom} onChange={(e) => set({ validFrom: e.target.value })} InputLabelProps={{ shrink: true }} />
         <TextField fullWidth required type="date" label="Hasta" value={v.validUntil} onChange={(e) => set({ validUntil: e.target.value })} InputLabelProps={{ shrink: true }} />
       </FieldGrid>
       <Alert severity="info">La cotizacion aplicara automaticamente la promocion vigente mas especifica para producto, marca, color y sede.</Alert>
-    </>}
-  </FormDialog>;
+      </SettingsFormSection>
+    </Stack>}
+  </RecordFormPage>;
 }
 
 function UserDialog({ form, companies, salesPoints, defaultCompanyId, onClose, onSave }: DialogProps<User, typeof emptyUser> & { companies: Company[]; salesPoints: SalesPoint[]; defaultCompanyId?: string }) {
@@ -4603,14 +4746,17 @@ function UserDialog({ form, companies, salesPoints, defaultCompanyId, onClose, o
     roles: form.item.roles.length ? form.item.roles : ['Vendedor'],
     supervisedSalesPointIds: form.item.supervisedSalesPointIds ?? []
   } : { ...emptyUser, companyId: initialCompanyId, salesPointId: salesPoints[0]?.id ?? '', supervisedSalesPointIds: [] as string[] };
-  return <FormDialog title={form.item ? 'Editar usuario' : 'Nuevo usuario'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}>
+  return <RecordFormPage title={form.item ? 'Editar usuario' : 'Nuevo usuario'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} backLabel="Volver a configuración"
+    sections={[{ id: 'usuario-cuenta', label: 'Cuenta' }, { id: 'usuario-permisos', label: 'Permisos' }]}>
     {(v, set) => {
       const currentSalesPoints = salesPoints;
       const selectedRole = v.roles[0] ?? 'Vendedor';
       const isAdministrator = selectedRole === 'Administrador';
       const isSupervisor = selectedRole === 'Supervisor';
       const defaultSalesPointId = currentSalesPoints[0]?.id ?? '';
-      return <>
+      return <Stack spacing={2.5}>
+      <SettingsFormSection id="usuario-cuenta" title="Datos de la cuenta">
+      <FieldGrid columns={2}>
       <TextField required label="Nombre completo" value={v.fullName} onChange={(e) => set({ fullName: e.target.value })} />
       <TextField required label="Usuario / Login" value={v.login} onChange={(e) => set({ login: e.target.value.toLowerCase().replace(/\s/g, '').slice(0, 80) })} helperText="Este es el usuario con el que ingresa al sistema." />
       <TextField required label="Email" value={v.email} onChange={(e) => set({ email: e.target.value })} />
@@ -4618,6 +4764,9 @@ function UserDialog({ form, companies, salesPoints, defaultCompanyId, onClose, o
         helperText={form.item?.email.trim().toLowerCase() === 'admin@demo.com'
           ? 'El superusuario conserva su contraseña actual.'
           : 'La contraseña está definida por el sistema y se mantiene al guardar.'} />
+      </FieldGrid>
+      </SettingsFormSection>
+      <SettingsFormSection id="usuario-permisos" title="Empresa, rol y sedes">
       <TextField required select label="Empresa" value={v.companyId} onChange={(e) => set({ companyId: e.target.value, salesPointId: selectedRole === 'Vendedor' ? defaultSalesPointId : '' })}>{companies.map((c) => <MenuItem key={c.id} value={c.id}>{c.name} ({c.subdomain})</MenuItem>)}</TextField>
       <TextField select label="Rol" value={selectedRole} onChange={(e) => {
         const role = e.target.value;
@@ -4660,9 +4809,10 @@ function UserDialog({ form, companies, salesPoints, defaultCompanyId, onClose, o
           <Typography>{point.name} - {point.city}</Typography>
         </MenuItem>)}
       </TextField>}
-    </>;
+      </SettingsFormSection>
+    </Stack>;
     }}
-  </FormDialog>;
+  </RecordFormPage>;
 }
 
 function FinancialSettingsDialog({ form, onClose, onSave }: DialogProps<FinancialSettings, typeof emptyFinancialSettings>) {
@@ -4677,11 +4827,15 @@ function FinancialSettingsDialog({ form, onClose, onSave }: DialogProps<Financia
     active: form.item.active
   } : emptyFinancialSettings;
 
-  return <FormDialog title="Configuracion financiera" open={form.open} initial={initial} onClose={onClose} onSave={onSave}>
-    {(v, set) => <>
+  return <RecordFormPage title="Configuración financiera" open={form.open} initial={initial} onClose={onClose} onSave={onSave} backLabel="Volver a configuración"
+    sections={[{ id: 'finanzas-reglas', label: 'Reglas' }, { id: 'finanzas-tasas', label: 'Tasas y plazos' }]}>
+    {(v, set) => <Stack spacing={2.5}>
+      <SettingsFormSection id="finanzas-reglas" title="Reglas financieras">
       <FormControlLabel control={<Checkbox checked={v.active} onChange={(e) => set({ active: e.target.checked })} />} label="Configuracion activa" />
       <FormControlLabel control={<Checkbox checked={v.useMontelibanoTable} onChange={(e) => set({ useMontelibanoTable: e.target.checked })} />} label="Usar tabla financiera en cotizaciones" />
       <CurrencyField required label="Salario minimo vigente" value={v.minimumWage} onChange={amount => set({ minimumWage: amount })} />
+      </SettingsFormSection>
+      <SettingsFormSection id="finanzas-tasas" title="Tasas, plazos y redondeo">
       <Grid container spacing={1.5}>
         <Grid item xs={12} sm={6}><TextField fullWidth required label="Tasa consumo EA (%)" type="number" value={v.consumerAnnualRate} onChange={(e) => set({ consumerAnnualRate: Number(e.target.value) })} /></Grid>
         <Grid item xs={12} sm={6}><TextField fullWidth required label="Tasa bajo monto EA (%)" type="number" value={v.lowAmountAnnualRate} onChange={(e) => set({ lowAmountAnnualRate: Number(e.target.value) })} /></Grid>
@@ -4691,11 +4845,26 @@ function FinancialSettingsDialog({ form, onClose, onSave }: DialogProps<Financia
         <Grid item xs={12} sm={4}><TextField fullWidth required label="Plazo maximo" type="number" value={v.maxTermMonths} onChange={(e) => set({ maxTermMonths: Number(e.target.value) })} /></Grid>
         <Grid item xs={12} sm={4}><CurrencyField fullWidth label="Redondeo cuota" value={v.paymentRounding} onChange={amount => set({ paymentRounding: amount })} /></Grid>
       </Grid>
-    </>}
-  </FormDialog>;
+      </SettingsFormSection>
+    </Stack>}
+  </RecordFormPage>;
 }
 
-function CustomerDialog({ form, onClose, onSave }: DialogProps<Customer, typeof emptyCustomer>) {
+function RecordFormUnavailable({ title, loading, error, onBack }: { title: string; loading?: boolean; error?: string; onBack: () => void }) {
+  return <Stack spacing={2}>
+    <Header title={title} secondaryAction={{ label: 'Volver', onClick: onBack }} />
+    {loading ? <LinearProgress aria-label="Cargando registro" /> : <Alert severity={error ? 'error' : 'warning'}>{error || 'Este registro no está disponible.'}</Alert>}
+  </Stack>;
+}
+
+const customerSections = [
+  { id: 'customer-identity', label: 'Identificación' },
+  { id: 'customer-personal', label: 'Datos personales' },
+  { id: 'customer-contact', label: 'Contacto' },
+  { id: 'customer-commercial', label: 'Gestión comercial' }
+] as const;
+
+function CustomerEditor({ form, onClose, onSave }: DialogProps<Customer, typeof emptyCustomer>) {
   const initial = form.item ? {
     identificationType: form.item.identificationType ?? 1,
     identificationNumber: form.item.identificationNumber ?? '',
@@ -4717,14 +4886,15 @@ function CustomerDialog({ form, onClose, onSave }: DialogProps<Customer, typeof 
     tags: form.item.tags ?? '',
     notes: form.item.notes ?? ''
   } : emptyCustomer;
-  return <FormDialog title={form.item ? 'Editar cliente' : 'Nuevo cliente'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}>
-    {(v, set) => <>
-      <SectionTitle title="Identificacion" />
+  return <RecordFormPage title={form.item ? 'Editar cliente' : 'Nuevo cliente'} open={form.open} initial={initial} onClose={onClose} onSave={onSave} sections={customerSections} backLabel="Volver a clientes" saveLabel="Guardar cliente">
+    {(v, set) => <Stack spacing={2.5}>
+      <RecordFormSection id="customer-identity" title="Identificación">
       <FieldGrid>
-        <TextField fullWidth select label="Tipo identificacion" value={v.identificationType} onChange={(e) => set({ identificationType: Number(e.target.value) })}>{identificationOptions.map((option) => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}</TextField>
-        <TextField fullWidth label="Numero identificacion" value={v.identificationNumber} onChange={(e) => set({ identificationNumber: e.target.value })} />
+        <TextField fullWidth select label="Tipo de identificación" value={v.identificationType} onChange={(e) => set({ identificationType: Number(e.target.value) })}>{identificationOptions.map((option) => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}</TextField>
+        <TextField fullWidth label="Número de identificación" value={v.identificationNumber} onChange={(e) => set({ identificationNumber: e.target.value })} />
       </FieldGrid>
-      <SectionTitle title="Datos personales" />
+      </RecordFormSection>
+      <RecordFormSection id="customer-personal" title="Datos personales">
       <FieldGrid>
         <TextField fullWidth required label="Primer nombre" value={v.firstName} onChange={(e) => set({ firstName: e.target.value, firstNames: fullFirstNames(e.target.value, v.middleName) })} />
         <TextField fullWidth label="Segundo nombre" value={v.middleName} onChange={(e) => set({ middleName: e.target.value, firstNames: fullFirstNames(v.firstName, e.target.value) })} />
@@ -4734,26 +4904,29 @@ function CustomerDialog({ form, onClose, onSave }: DialogProps<Customer, typeof 
         <TextField fullWidth label="Segundo apellido" value={v.secondLastName} onChange={(e) => set({ secondLastName: e.target.value, lastNames: fullLastNames(v.lastName, e.target.value) })} />
       </FieldGrid>
       <FieldGrid>
-        <TextField fullWidth label="Fecha nacimiento" type="date" value={v.birthDate} onChange={(e) => set({ birthDate: e.target.value })} InputLabelProps={{ shrink: true }} />
-        <TextField fullWidth label="Ocupacion" value={v.occupation} onChange={(e) => set({ occupation: e.target.value })} />
+        <TextField fullWidth label="Fecha de nacimiento" type="date" value={v.birthDate} onChange={(e) => set({ birthDate: e.target.value })} InputLabelProps={{ shrink: true }} />
+        <TextField fullWidth label="Ocupación" value={v.occupation} onChange={(e) => set({ occupation: e.target.value })} />
       </FieldGrid>
-      <SectionTitle title="Contacto" />
+      </RecordFormSection>
+      <RecordFormSection id="customer-contact" title="Contacto">
       <FieldGrid columns={3}>
         <TextField fullWidth label="Indicativo" value={v.phoneCountryCode} onChange={(e) => set({ phoneCountryCode: e.target.value })} />
-        <TextField fullWidth label="Telefono / WhatsApp" value={v.phone} onChange={(e) => set({ phone: e.target.value })} sx={{ gridColumn: { sm: 'span 2' } }} />
+        <TextField fullWidth label="Teléfono / WhatsApp" value={v.phone} onChange={(e) => set({ phone: e.target.value })} sx={{ gridColumn: { sm: 'span 2' } }} />
       </FieldGrid>
       <TextField label="Email" value={v.email} onChange={(e) => set({ email: e.target.value })} />
       <FieldGrid>
-        <TextField fullWidth label="Direccion" value={v.address} onChange={(e) => set({ address: e.target.value })} />
+        <TextField fullWidth label="Dirección" value={v.address} onChange={(e) => set({ address: e.target.value })} />
         <TextField fullWidth label="Ciudad" value={v.city} onChange={(e) => set({ city: e.target.value })} />
       </FieldGrid>
-      <SectionTitle title="Gestion comercial" />
-      <TextField label="Empresa o razon comercial" value={v.companyName} onChange={(e) => set({ companyName: e.target.value })} />
+      </RecordFormSection>
+      <RecordFormSection id="customer-commercial" title="Gestión comercial">
+      <TextField label="Empresa o razón comercial" value={v.companyName} onChange={(e) => set({ companyName: e.target.value })} />
       <TextField select label="Estado" value={v.status} onChange={(e) => set({ status: Number(e.target.value) })}>{[1, 2, 3].map((x) => <MenuItem key={x} value={x}>{statusLabel(x)}</MenuItem>)}</TextField>
       <TextField label="Etiquetas" value={v.tags} onChange={(e) => set({ tags: e.target.value })} />
       <TextField label="Observaciones" value={v.notes} onChange={(e) => set({ notes: e.target.value })} multiline minRows={2} />
-    </>}
-  </FormDialog>;
+      </RecordFormSection>
+    </Stack>}
+  </RecordFormPage>;
 }
 
 const productSections = [
@@ -4940,8 +5113,10 @@ function CommercialInventoryDialog({ form, products, salesPoints, onClose, onSav
     notes: form.item.notes ?? ''
   } : { ...emptyCommercialInventory, productId: products[0]?.id ?? '', salesPointId: salesPoints[0]?.id ?? '' };
 
-  return <FormDialog open={form.open} title={form.item ? 'Editar unidad de inventario' : 'Nueva unidad de inventario'} initial={initial} onClose={onClose} onSave={onSave} maxWidth="md">
-    {(v, set) => <Stack spacing={2}>
+  return <RecordFormPage open={form.open} title={form.item ? 'Editar unidad de inventario' : 'Nueva unidad de inventario'} initial={initial} onClose={onClose} onSave={onSave}
+    sections={[{ id: 'inventory-data', label: 'Datos' }, { id: 'inventory-serials', label: 'Seriales' }, { id: 'inventory-condition', label: 'Condición' }]}>
+    {(v, set) => <>
+      <RecordFormSection id="inventory-data" title="Datos de inventario">
       <FieldGrid>
         <TextField select required label="Producto" value={v.productId} onChange={(e) => set({ productId: e.target.value })}>
           {products.map((x) => <MenuItem key={x.id} value={x.id}>{productName(x)}</MenuItem>)}
@@ -4954,19 +5129,24 @@ function CommercialInventoryDialog({ form, products, salesPoints, onClose, onSav
           {[1, 3, 4, 5].map((x) => <MenuItem key={x} value={x}>{inventoryStatus(x)}</MenuItem>)}
         </TextField>
       </FieldGrid>
+      </RecordFormSection>
+      <RecordFormSection id="inventory-serials" title="Identificación de la unidad">
       <FieldGrid>
         <TextField label="VIN" value={v.vin} onChange={(e) => set({ vin: e.target.value })} />
         <TextField label="Numero chasis" value={v.chassisNumber} onChange={(e) => set({ chassisNumber: e.target.value })} />
         <TextField label="Numero motor" value={v.engineNumber} onChange={(e) => set({ engineNumber: e.target.value })} />
         <TextField label="Placa" value={v.plate} onChange={(e) => set({ plate: e.target.value.toUpperCase() })} />
       </FieldGrid>
+      </RecordFormSection>
+      <RecordFormSection id="inventory-condition" title="Condición y observaciones">
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
         <FormControlLabel control={<Checkbox checked={v.isUsed} onChange={(e) => set({ isUsed: e.target.checked, status: e.target.checked && v.status === 1 ? 4 : v.status })} />} label="Moto usada" />
-        <TextField type="number" label="Kilometraje" value={v.mileage} onChange={(e) => set({ mileage: e.target.value })} sx={{ minWidth: 220 }} />
+        <TextField type="number" label="Kilometraje" value={v.mileage} onChange={(e) => set({ mileage: e.target.value })} sx={{ width: { xs: '100%', sm: 220 } }} />
       </Stack>
       <TextField label="Observaciones" value={v.notes} onChange={(e) => set({ notes: e.target.value })} multiline minRows={2} />
-    </Stack>}
-  </FormDialog>;
+      </RecordFormSection>
+    </>}
+  </RecordFormPage>;
 }
 
 function InventoryReservationDialog({ form, customers, quotes, applications, onClose, onSave }: DialogProps<CommercialInventory, typeof emptyInventoryReservation> & { customers: Customer[]; quotes: Quote[]; applications: CreditApplication[] }) {
@@ -6172,8 +6352,10 @@ function LeadDialog({ form, onClose, onSave }: DialogProps<Lead, typeof emptyLea
     source: form.item.source,
     rating: form.item.rating
   } : emptyLead;
-  return <FormDialog title={form.item ? 'Editar prospecto' : 'Nuevo prospecto'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}>
-    {(v, set) => <>
+  return <RecordFormPage title={form.item ? 'Editar prospecto' : 'Nuevo prospecto'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}
+    sections={[{ id: 'lead-name', label: 'Datos personales' }, { id: 'lead-contact', label: 'Contacto' }, { id: 'lead-source', label: 'Origen' }]}>
+    {(v, set) => <Stack spacing={2.5}>
+      <RecordFormSection id="lead-name" title="Datos personales">
       <FieldGrid>
         <TextField fullWidth required label="Primer nombre" value={v.firstName} onChange={(e) => set({ firstName: e.target.value, firstNames: fullFirstNames(e.target.value, v.middleName) })} />
         <TextField fullWidth label="Segundo nombre" value={v.middleName} onChange={(e) => set({ middleName: e.target.value, firstNames: fullFirstNames(v.firstName, e.target.value) })} />
@@ -6182,12 +6364,21 @@ function LeadDialog({ form, onClose, onSave }: DialogProps<Lead, typeof emptyLea
         <TextField fullWidth required label="Primer apellido" value={v.lastName} onChange={(e) => set({ lastName: e.target.value, lastNames: fullLastNames(e.target.value, v.secondLastName) })} />
         <TextField fullWidth label="Segundo apellido" value={v.secondLastName} onChange={(e) => set({ secondLastName: e.target.value, lastNames: fullLastNames(v.lastName, e.target.value) })} />
       </FieldGrid>
+      </RecordFormSection>
+      <RecordFormSection id="lead-contact" title="Contacto">
+      <FieldGrid>
       <TextField required label="Email" value={v.email} onChange={(e) => set({ email: e.target.value })} />
       <TextField label="Telefono" value={v.phone} onChange={(e) => set({ phone: e.target.value })} />
+      </FieldGrid>
+      </RecordFormSection>
+      <RecordFormSection id="lead-source" title="Origen y calificación">
+      <FieldGrid>
       <TextField required label="Fuente" value={v.source} onChange={(e) => set({ source: e.target.value })} />
       <TextField select label="Calificacion" value={v.rating} onChange={(e) => set({ rating: Number(e.target.value) })}>{[1, 2, 3].map((x) => <MenuItem key={x} value={x}>{ratingLabel(x)}</MenuItem>)}</TextField>
-    </>}
-  </FormDialog>;
+      </FieldGrid>
+      </RecordFormSection>
+    </Stack>}
+  </RecordFormPage>;
 }
 
 function DealDialog({ form, stages, customers, defaultStageId, onClose, onSave }: DialogProps<Deal, typeof emptyDeal> & { stages: DealStage[]; customers: Customer[]; defaultStageId: string }) {
@@ -6200,29 +6391,42 @@ function DealDialog({ form, stages, customers, defaultStageId, onClose, onSave }
     estimatedCloseDate: form.item.estimatedCloseDate.slice(0, 10),
     status: form.item.status
   } : { ...emptyDeal, stageId: defaultStageId };
-  return <FormDialog title={form.item ? 'Editar venta' : 'Nueva venta'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}>
-    {(v, set) => <>
+  return <RecordFormPage title={form.item ? 'Editar venta' : 'Nueva venta'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}
+    sections={[{ id: 'deal-customer', label: 'Cliente' }, { id: 'deal-terms', label: 'Condiciones' }, { id: 'deal-progress', label: 'Avance' }]}>
+    {(v, set) => <Stack spacing={2.5}>
+      <RecordFormSection id="deal-customer" title="Cliente y producto">
+      <FieldGrid>
       <TextField required label="Cliente y producto" placeholder="Juan Perez - AKT NKD 125 a credito" value={v.title} onChange={(e) => set({ title: e.target.value })} />
       <TextField select label="Cliente" value={v.customerId} onChange={(e) => set({ customerId: e.target.value })}><MenuItem value="">Sin cliente</MenuItem>{customers.map((x) => <MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</TextField>
-      <TextField required select label="Etapa" value={v.stageId} onChange={(e) => set({ stageId: e.target.value })}>{stages.map((x) => <MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</TextField>
+      </FieldGrid>
+      </RecordFormSection>
+      <RecordFormSection id="deal-terms" title="Condiciones comerciales">
+      <FieldGrid>
       <CurrencyField label="Valor del producto / credito" value={v.value} onChange={amount => set({ value: amount })} />
       <TextField label="Probabilidad" type="number" value={v.closeProbability} onChange={(e) => set({ closeProbability: Number(e.target.value) })} />
       <TextField label="Fecha estimada" type="date" value={v.estimatedCloseDate} onChange={(e) => set({ estimatedCloseDate: e.target.value })} InputLabelProps={{ shrink: true }} />
+      </FieldGrid>
+      </RecordFormSection>
+      <RecordFormSection id="deal-progress" title="Avance">
+      <FieldGrid>
+      <TextField required select label="Etapa" value={v.stageId} onChange={(e) => set({ stageId: e.target.value })}>{stages.map((x) => <MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</TextField>
       <TextField select label="Estado" value={v.status} onChange={(e) => set({ status: Number(e.target.value) })}>{[1, 2, 3].map((x) => <MenuItem key={x} value={x}>{dealStatus(x)}</MenuItem>)}</TextField>
-    </>}
-  </FormDialog>;
+      </FieldGrid>
+      </RecordFormSection>
+    </Stack>}
+  </RecordFormPage>;
 }
 
 function StageDialog({ form, onClose, onSave }: DialogProps<DealStage, { name: string; order: number; defaultProbability: number; active: boolean }>) {
   const initial = form.item ? { name: form.item.name, order: form.item.order, defaultProbability: form.item.defaultProbability, active: form.item.active } : { name: '', order: 1, defaultProbability: 10, active: true };
-  return <FormDialog title={form.item ? 'Editar etapa' : 'Nueva etapa'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}>
-    {(v, set) => <>
+  return <RecordFormPage title={form.item ? 'Editar etapa' : 'Nueva etapa'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}>
+    {(v, set) => <FieldGrid>
       <TextField required label="Nombre" value={v.name} onChange={(e) => set({ name: e.target.value })} />
       <TextField label="Orden" type="number" value={v.order} onChange={(e) => set({ order: Number(e.target.value) })} />
       <TextField label="Probabilidad pred." type="number" value={v.defaultProbability} onChange={(e) => set({ defaultProbability: Number(e.target.value) })} />
       <TextField select label="Activa" value={String(v.active)} onChange={(e) => set({ active: e.target.value === 'true' })}><MenuItem value="true">Si</MenuItem><MenuItem value="false">No</MenuItem></TextField>
-    </>}
-  </FormDialog>;
+    </FieldGrid>}
+  </RecordFormPage>;
 }
 
 function ActivityDialog({ form, customers, deals, onClose, onSave }: DialogProps<Activity, typeof emptyActivity> & { customers: Customer[]; deals: Deal[] }) {
@@ -6237,20 +6441,31 @@ function ActivityDialog({ form, customers, deals, onClose, onSave }: DialogProps
     dealId: form.item.dealId ?? '',
     assignedUserId: form.item.assignedUserId ?? ''
   } : emptyActivity;
-  return <FormDialog title={form.item ? 'Editar actividad' : 'Nueva actividad'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}>
-    {(v, set) => <>
+  return <RecordFormPage title={form.item?.id ? 'Editar actividad' : form.item ? 'Nuevo seguimiento' : 'Nueva actividad'} open={form.open} initial={initial} onClose={onClose} onSave={onSave}
+    sections={[{ id: 'activity-details', label: 'Actividad' }, { id: 'activity-time', label: 'Agenda' }, { id: 'activity-links', label: 'Vínculos' }]}>
+    {(v, set) => <Stack spacing={2.5}>
+      <RecordFormSection id="activity-details" title="Datos de la actividad">
       <TextField required label="Titulo" value={v.title} onChange={(e) => set({ title: e.target.value })} />
       <TextField label="Descripcion" value={v.description} onChange={(e) => set({ description: e.target.value })} multiline minRows={2} />
       <FieldGrid>
       <TextField select label="Tipo" value={v.type} onChange={(e) => set({ type: Number(e.target.value) })}>{[1, 2, 3].map((x) => <MenuItem key={x} value={x}>{typeLabel(x)}</MenuItem>)}</TextField>
       <TextField select label="Estado" value={v.status} onChange={(e) => set({ status: Number(e.target.value) })}>{[1, 2, 3, 4].map((x) => <MenuItem key={x} value={x}>{activityStatus(x)}</MenuItem>)}</TextField>
+      </FieldGrid>
+      </RecordFormSection>
+      <RecordFormSection id="activity-time" title="Agenda y recordatorio">
+      <FieldGrid>
       <TextField label="Fecha programada" type="datetime-local" value={v.scheduledAt} onChange={(e) => set({ scheduledAt: e.target.value })} InputLabelProps={{ shrink: true }} />
       <TextField label="Recordatorio" type="datetime-local" value={v.reminderAt} onChange={(e) => set({ reminderAt: e.target.value })} InputLabelProps={{ shrink: true }} />
+      </FieldGrid>
+      </RecordFormSection>
+      <RecordFormSection id="activity-links" title="Cliente y negocio asociados">
+      <FieldGrid>
       <TextField select label="Cliente" value={v.customerId} onChange={(e) => set({ customerId: e.target.value })}><MenuItem value="">Sin cliente</MenuItem>{customers.map((x) => <MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</TextField>
       <TextField select label="Negocio" value={v.dealId} onChange={(e) => set({ dealId: e.target.value })}><MenuItem value="">Sin negocio</MenuItem>{deals.map((x) => <MenuItem key={x.id} value={x.id}>{x.title}</MenuItem>)}</TextField>
       </FieldGrid>
-    </>}
-  </FormDialog>;
+      </RecordFormSection>
+    </Stack>}
+  </RecordFormPage>;
 }
 
 function RescheduleActivityDialog({ activity, onClose, onSave }: { activity?: Activity; onClose: () => void; onSave: (scheduledAt: string) => Promise<void> }) {
