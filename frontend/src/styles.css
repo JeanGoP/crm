@@ -432,6 +432,134 @@ a {
   border-radius: 2px;
 }
 
+.quoteClientPanel {
+  container: quote-client / inline-size;
+}
+
+.quoteClientGrid {
+  display: grid;
+  align-items: start;
+}
+
+.quoteClientDetails,
+.quoteSaleDetails {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  padding: 16px;
+}
+
+.quoteSaleDetails {
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid #d9e5dd;
+  background: #f7faf8;
+}
+
+.quoteIdentityGrid,
+.quoteNameGrid,
+.quoteContactGrid {
+  display: grid;
+  align-items: start;
+  gap: 12px;
+}
+
+.quoteIdentityGrid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.quoteNameGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.quoteContactGrid {
+  grid-template-columns: 86px minmax(0, 1fr);
+}
+
+.quoteClientGrid .MuiTextField-root {
+  min-width: 0;
+}
+
+.quoteClientActions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 12px 8px;
+  background: #f7faf8;
+  border-radius: 0 0 8px 8px;
+}
+
+@container quote-client (min-width: 480px) {
+  .quoteIdentityGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .quoteIdentityActions {
+    grid-column: 1 / -1;
+  }
+}
+
+@container quote-client (max-width: 340px) {
+  .quoteClientDetails,
+  .quoteSaleDetails {
+    padding-inline: 12px;
+  }
+
+  .quoteNameGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container quote-client (min-width: 820px) {
+  .quoteClientGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 29%);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: 'client sale' 'client actions';
+    align-items: stretch;
+  }
+
+  .quoteClientDetails {
+    grid-area: client;
+    align-content: start;
+    padding: 18px 20px;
+  }
+
+  .quoteSaleDetails {
+    grid-area: sale;
+    align-content: start;
+    padding: 18px 20px 12px;
+    border-top: 0;
+    border-left: 1px solid #d9e5dd;
+    border-radius: 0 8px 0 0;
+  }
+
+  .quoteClientActions {
+    grid-area: actions;
+    align-items: flex-end;
+    padding-right: 15px;
+    border-left: 1px solid #d9e5dd;
+    border-radius: 0 0 8px 0;
+  }
+}
+
+@container quote-client (min-width: 1000px) {
+  .quoteIdentityGrid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .quoteIdentityActions {
+    grid-column: auto;
+  }
+
+  .quoteNameGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .quoteContactGrid {
+    grid-template-columns: 86px minmax(0, 1fr);
+    max-width: calc(50% - 6px);
+  }
+}
+
 @media print {
   @page { size: A4 landscape; margin: 12mm; }
   body, #root { overflow: visible !important; background: #fff !important; }
