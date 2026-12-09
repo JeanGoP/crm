@@ -1,8 +1,80 @@
 # Manual de usuario - EnMarcha CRM
 
-Ultima actualizacion: 2026-09-08  
-Version del manual: 11.0
+Ultima actualizacion: 2026-12-09
+Version del manual: 11.1
 Sistema: EnMarcha CRM para gestion comercial y ventas a credito  
+
+## Caso práctico
+
+**De la primera cotización al crédito aprobado.** El 9 de diciembre de 2026, CAMILA TORRES VEGA quiere comprar una moto y comparar 12, 18 y 24 cuotas. La vendedora prepara la propuesta y el expediente; el equipo de crédito registra el estudio y toma la decisión.
+
+Todos los nombres, documentos, teléfonos, fechas y valores de este caso son de demostración. Practique solo en una empresa de pruebas: no use los números para llamadas, mensajes ni consultas externas, ni cargue documentos reales. El CRM generará sus propios números de cotización y solicitud.
+
+### 1. Cotizar la moto — Vendedor
+
+En **Comercial → Cotizaciones → Nueva cotización**, abra **Cliente**. Digite los datos de Camila y escoja la sede, la modalidad **Crédito** y la tasa de prueba de esa sede. En **Artículos y pago**, seleccione la moto y diligencie estos valores:
+
+| Campo | Dato de demostración |
+| --- | --- |
+| Cliente | CAMILA TORRES VEGA · cédula de demostración 0000000001 · +57 300 000 0101 |
+| Vendedora y sede | Laura Ríos · Sede Demostración |
+| Producto y precio | Moto Urbana 125 Demo · $6.500.000 |
+| Cuota inicial / cuota extra | $1.000.000 hoy + $500.000 el 16/12/2026 |
+| Cuota inicial completa | **$1.500.000** |
+| Saldo financiado, sin cargos ni descuentos | **$6.500.000 − $1.500.000 = $5.000.000** |
+
+En **Plan de pago de cuota extra → Agregar pago**, programe solo los **$500.000** del 16/12/2026. No vuelva a sumar el millón pagado hoy. Marque los tres **Plazos a cotizar**. Las cuotas de abajo son un ejemplo con factor mensual de 2 % y redondeo al millar; el CRM muestra las que correspondan a la configuración de su sede.
+
+| Alternativa | Cuota mensual estimada |
+| --- | --- |
+| 12 cuotas | $473.000 |
+| 18 cuotas | $334.000 |
+| **24 cuotas** | **$264.000** |
+
+En **Resumen**, compruebe el saldo financiado y pulse **Guardar cotización**. Revise las tres alternativas en el PDF antes de imprimir o descargar. En este ejemplo, Camila elige **24 cuotas**. Si la venta fuera de contado, seleccione **Contado**: no se diligencian tasa, plazo ni cuotas de financiación.
+
+### 2. Crear la solicitud desde la cotización — Vendedor
+
+Vuelva al listado de **Cotizaciones** y pulse **Iniciar solicitud** en la fila de Camila. En **Cliente**, compruebe que se cargaron sus datos y que figuran **Laura Ríos** y **Sede Demostración** como vendedora y punto de venta. Si regresa más tarde a una cotización que ya tiene solicitud, use **Continuar trámite** para no duplicarla.
+
+En **Crédito**, revise **Producto principal: Moto Urbana 125 Demo**, **Valor producto: $6.500.000** y **Cuota inicial: $1.500.000**. Deje **Plazo meses: 24** (la solicitud lleva un solo plazo), registre **Ingresos: $2.600.000** y ponga **Fecha del primer vencimiento: 16/01/2027**, acordada con la cliente. El pago de la cuota extra y el primer vencimiento del crédito son fechas distintas.
+
+En **Referencias**, agregue las dos personas de demostración. Los teléfonos de la cliente, los codeudores y todas las referencias deben ser diferentes, incluso si se escriben con espacios, guiones o indicativo. Deje **Codeudores** vacío en este ejemplo y pulse **Guardar solicitud**.
+
+| Referencia | Relación | Celular de demostración |
+| --- | --- | --- |
+| Elena Salas | Amiga | 300 000 0102 |
+| Julián Mora | Compañero de trabajo | 300 000 0103 |
+
+### 3. Registrar validaciones y confirmar soportes — Vendedor
+
+- En **Crédito → Solicitudes de crédito**, busque a Camila y pulse **Gestionar**. Si aún está esperando los archivos, puede usar **Acciones → Solicitar documentos**.
+- En **Estudio → Validación inicial**, registre **RUNT consultado**, **SIMIT consultado** e **Identidad validada**. En este ejercicio solo se simula el resultado: «Validación de práctica sin novedades». En operación real, marque cada casilla después de hacer la comprobación.
+- En **Documentos**, seleccione a Camila en **Documentos de**. Para el ejercicio, use una cédula, un recibo de servicio público y una carta laboral de demostración. Adjunte solo lo necesario para el caso. Si hubiera codeudores, seleccione a cada uno para adjuntar sus archivos por separado. Las referencias se registran en el formulario; no se adjuntan como documento.
+- Pulse **Documentación completa → Confirmar**. La solicitud queda en **Documentación lista** y el CRM avisa al equipo de crédito. Este estado no significa que esté aprobada.
+
+### 4. Revisar el expediente y enviarlo a estudio — Equipo de crédito
+
+El **aprobador de créditos**, el **supervisor** o el **administrador** busca la solicitud en **Crédito → Tablero de créditos**, o en **Solicitudes de crédito → Gestionar**. Verifica los soportes y, en **Proceso → Verificación Datacrédito → Registrar**, confirma la consulta de la cliente. En esta práctica se puede usar un puntaje ficticio de **720**; es opcional y no aprueba el crédito por sí solo. Si hay codeudores, se registra también que se consultó a todos.
+
+**Si algo no está bien:** por ejemplo, si la carta laboral de Camila es ilegible, el equipo la marca **Rechazado** con el motivo y pulsa **Devolver al vendedor**. La vendedora lee el motivo en la misma solicitud, reemplaza el archivo y pulsa **Reenviar correcciones → Confirmar**. No crea otra solicitud; el motivo y el reenvío quedan en el historial.
+
+Si están completas la validación inicial, Datacrédito y la documentación, y no hay documentos rechazados, pulse **Acciones → Enviar a estudio**. El estado cambia a **Crédito en estudio**. Si el botón está deshabilitado, revise esos pendientes antes de continuar.
+
+### 5. Registrar la aprobación — Equipo de crédito
+
+En **Gestionar → Estudio**, el aprobador verifica las condiciones. Si debe completar o ajustar los importes y el plazo, use **Recalcular** para registrarlos. Para este ejemplo, las condiciones se mantienen iguales a las escogidas por Camila:
+
+| Campo del estudio | Valor de demostración |
+| --- | --- |
+| Valor aprobado por analista (valor de la operación antes de la inicial) | $6.500.000 |
+| Cuota inicial aprobada | $1.500.000 |
+| Saldo financiado | $5.000.000 |
+| Plazo aprobado / cuota mensual aprobada | 24 meses / $264.000 |
+
+Pulse **Aprobar** y registre las condiciones para la carta. Ejemplo: «Aprobado a 24 meses. Primer vencimiento: 16/01/2027. Completar la cuota inicial de $1.500.000 según el plan acordado». La solicitud queda en **Aprobado**. Si los términos cambian, use **Con ajuste**; si la aprobación está condicionada a un codeudor registrado, use **Con codeudor**. **Negar** exige un motivo.
+
+Aquí termina el ejercicio: **Aprobado** confirma la decisión de crédito. Las firmas, la revisión final y la entrega son pasos posteriores.
 
 ## 1. Bienvenida
 
@@ -18,7 +90,7 @@ Antes de usar el sistema, tenga presentes estos conceptos:
 - **Prospecto:** persona interesada que todavia no tiene toda la informacion comercial completa. Puede convertirse en cliente.
 - **Cotizacion:** propuesta comercial generada para un cliente, normalmente con producto, precio, cuota inicial y financiacion.
 - **Solicitud de credito:** proceso donde se revisan documentos, codeudor, referencias y decision de aprobacion.
-- **Pipeline:** tablero visual donde se ve el avance de cada venta por etapas.
+- **Seguimiento comercial:** estados que muestran el avance de cada venta en el listado de Cotizaciones.
 - **Actividad:** tarea, llamada o reunion que debe realizarse para hacer seguimiento.
 - **Producto:** articulo que se cotiza o vende. Puede ser moto u otro tipo de producto configurado por la empresa.
 
@@ -32,11 +104,15 @@ Puede administrar empresas, usuarios, productos, configuracion general y consult
 
 ### Supervisor
 
-Puede revisar la gestion del equipo, consultar reportes, validar seguimiento comercial y apoyar decisiones del proceso.
+Puede revisar la gestión de las sedes de la empresa activa, consultar reportes, estudiar solicitudes, aprobarlas o negarlas y gestionar las etapas posteriores a la aprobación. El administrador también tiene permisos de decisión y seguimiento.
+
+### Aprobador de créditos
+
+Revisa solicitudes de todas las sedes de la empresa activa, valida soportes, registra Datacrédito y aprueba, niega o devuelve solicitudes al vendedor. No administra la configuración ni autoriza entregas.
 
 ### Vendedor
 
-Puede crear clientes, cotizaciones, actividades, solicitudes y hacer seguimiento a sus oportunidades de venta.
+Puede crear clientes, cotizaciones, actividades y solicitudes. En sus solicitudes, hace la validación inicial de RUNT, SIMIT e identidad, reúne soportes y atiende correcciones. No toma la decisión del crédito.
 
 ## 4. Ingreso al sistema
 
@@ -62,8 +138,8 @@ Revise que el usuario y la contrasena esten escritos correctamente. Si el proble
 
 El menu lateral permite moverse por las opciones principales. Para que sea mas facil de usar, las opciones estan organizadas por grupos que se pueden abrir o cerrar.
 
-- **Comercial:** Dashboard, Clientes, Prospectos, Cotizaciones, Pipeline y Actividades.
-- **Credito:** Solicitudes de credito y Ordenes de recaudo.
+- **Comercial:** Dashboard, Clientes, Prospectos, Cotizaciones y Actividades.
+- **Crédito:** Tablero de créditos (para el equipo de crédito), Solicitudes de crédito y Órdenes de recaudo.
 - **Operacion:** Inventario, Tramites y Entregas.
 - **Catalogos:** Productos.
 - **Reportes:** reportes comerciales.
@@ -278,7 +354,7 @@ Registre chasis y motor tan pronto la unidad llegue a la sede. Asi ventas puede 
 
 Cotizaciones permite generar una propuesta comercial para un cliente. Es uno de los puntos principales del proceso de venta.
 
-El formulario esta organizado en una vista amplia: primero se capturan los datos del cliente y luego los articulos a cotizar, cada uno con producto, cuota inicial, numero de cuotas, seguro, gastos y cuota aproximada.
+La cotización se abre en una página completa y se organiza en **Cliente**, **Artículos y pago** y **Resumen**.
 
 La cotizacion usa automaticamente la sede principal del asesor conectado. Esa sede define logo de marca, tasa factor mensual, plazo maximo, vigencia y condiciones comerciales impresas en el PDF.
 
@@ -286,7 +362,7 @@ Cuando la empresa tiene inventario conectado, el asesor puede buscar existencias
 
 Al presionar **Usar** sobre una existencia, la cotizacion guarda la unidad seleccionada con su bodega, serial, motor y chasis cuando esa informacion esta disponible. Si el producto no tiene precio configurado, el asesor puede escribirlo directamente en el articulo de la cotizacion.
 
-Tambien permite seleccionar un **perfil de requisitos**, por ejemplo Empleado, Independiente, Pensionado o Contado. Ese perfil indica que documentos se deben pedir si el cliente continua hacia solicitud de credito.
+Seleccione la modalidad **Contado** o **Crédito**. En cotizaciones de crédito, los requisitos generales se muestran en el PDF; el asesor no selecciona un perfil ni una lista de requisitos.
 
 Si existe una promocion vigente para el producto, marca, color o sede, la cotizacion aplica el descuento automaticamente antes de calcular el valor financiado y la cuota aproximada.
 
@@ -303,16 +379,16 @@ Seleccione la sede de la venta y despues la tasa por su nombre. Las tasas dispon
 5. Presione **Consultar** si desea buscar datos existentes o consultar la integracion disponible.
 6. Complete primer nombre, segundo nombre, primer apellido y segundo apellido.
 7. Ingrese indicativo y telefono. Por defecto se usa el indicativo de Colombia **+57**.
-8. Seleccione el **perfil de requisitos** que corresponda al cliente o a la forma de pago.
+8. Seleccione la **Modalidad de pago**. En crédito, elija la **Tasa de financiación** de la sede.
 9. Si desea validar disponibilidad, use **Buscar inventario en tiempo real** y presione **Usar** sobre el articulo encontrado. El sistema asigna el producto y conserva los datos de la unidad seleccionada.
 10. Si no usa la busqueda de inventario, busque el producto escribiendo nombre, codigo, referencia, categoria o color y seleccione la opcion correcta.
-11. Revise o digite el precio del articulo, la cuota inicial y el numero de cuotas.
-12. En **Paga hoy**, indique cuanto entrega el cliente en el momento de la negociacion.
-13. Si la cuota inicial queda pendiente por completar, use **Agregar pago** en **Plan de cuota inicial** para registrar fecha y valor de cada pago futuro.
+11. Revise o digite el precio del artículo. Si es a crédito, seleccione uno o varios plazos y registre la **Cuota inicial** y, si aplica, la **Cuota extra**. La suma de ambas se descuenta para calcular el saldo financiado.
+12. Use hasta **40 cuotas** en general y hasta **24 cuotas** para electrodomésticos.
+13. Si hay cuota extra, use **Plan de pago de cuota extra → Agregar pago**. Los pagos programados deben sumar exactamente la cuota extra.
 14. Revise los conceptos configurados por la empresa, como seguro, matricula, impuestos u otros cargos. Puede ajustar el valor si el caso comercial lo requiere.
 15. Si desea comparar varias opciones, presione **Agregar articulo** y seleccione otro producto.
 16. Revise la cuota aproximada de cada articulo.
-17. Guarde la cotizacion.
+17. Revise **Resumen** y pulse **Guardar cotización**.
 
 ### Que ocurre al guardar
 
@@ -321,7 +397,6 @@ Seleccione la sede de la venta y despues la tasa por su nombre. Las tasas dispon
 - Se abre una vista previa del PDF en pantalla.
 - Desde la vista previa se decide si se descarga o se imprime.
 - Si el producto tiene una foto principal compatible, se incluye en el PDF.
-- El perfil de requisitos queda guardado para generar el checklist si se crea una solicitud de credito.
 - Si aplica una promocion vigente, el descuento queda guardado en la cotizacion y se refleja en el calculo financiero.
 - Se puede crear seguimiento automatico para llamar al cliente.
 - El negocio puede reflejarse en el pipeline comercial.
@@ -332,7 +407,7 @@ Despues de guardar una cotizacion, el sistema no imprime ni descarga automaticam
 
 El PDF toma automaticamente el nombre y logo configurados en la empresa. El formato muestra datos del cliente, producto, precio, cuota inicial, alternativas de cuotas, desglose del credito, requisitos generales y texto de autorizacion de datos.
 
-Cuando la cotizacion tiene dos o mas articulos, el PDF muestra un **comparativo** para que el cliente pueda revisar precio, cuota inicial, valor financiado, plazo y cuota aproximada de cada opcion.
+Cuando la cotización es comparativa, el PDF muestra los valores y plazos por artículo. Si son artículos de una categoría configurada para sumarlos en una sola financiación (por ejemplo, electrodomésticos), se usa una cuota inicial, una cuota extra y un plan de cuota extra para todos.
 
 ## 12. Simulador financiero
 
@@ -375,73 +450,45 @@ Explique al cliente que la cuota es aproximada y puede cambiar segun la aprobaci
 
 Este modulo permite gestionar el proceso de credito del cliente despues de una cotizacion o negocio interesado.
 
-El formulario esta organizado por bloques: origen y cliente, producto y credito, codeudor y referencias, y gestion. Esto permite revisar la solicitud de forma mas rapida antes de guardarla.
-
-Cuando la solicitud viene desde una cotizacion, el sistema puede traer el perfil de requisitos seleccionado en esa cotizacion y crear automaticamente la lista de documentos pendientes.
+El formulario se abre en una página completa y se organiza en **Cliente**, **Crédito**, **Referencias**, **Codeudores** y **Observaciones**. Si la solicitud viene de una cotización, revise los datos precargados del cliente, el artículo, las condiciones, el vendedor y el punto de venta.
 
 ### Crear o revisar una solicitud
 
-![Formulario actual de nueva solicitud con buscador de cotizaciones](./assets/manual/06-nueva-solicitud.png)
+![Referencia visual del buscador de cotizaciones](./assets/manual/06-nueva-solicitud.png)
 
-En **Buscar cotización**, escriba parte del nombre del cliente, su identificacion o el numero de cotizacion. Al elegirla se utilizan sus datos disponibles y el negocio del Pipeline se vincula automaticamente al guardar: ya no debe seleccionarlo manualmente. Revise y complete los campos faltantes. Tambien puede continuar sin cotizacion.
+Use **Iniciar solicitud** desde la fila de la cotización o abra **Crédito → Solicitudes de crédito → Nueva solicitud**. Desde el formulario puede usar **Buscar cotización** por cliente, identificación o número. También puede registrar una solicitud sin cotización.
 
-1. Entre a **Solicitudes de credito**.
-2. Seleccione o cree la solicitud del cliente.
-3. Si viene desde una cotizacion, seleccionela en el campo correspondiente.
-4. Revise el **perfil de requisitos**. Puede mantener el que viene de la cotizacion o escoger otro si el caso cambio.
-5. Revise los datos del cliente.
-6. Complete informacion laboral, financiera o comercial cuando aplique.
-7. Registre codeudor y referencias si son requeridos.
-8. Adjunte documentos.
-9. Actualice el estado de aprobacion.
-10. Guarde los cambios.
+1. Revise el cliente, el vendedor y el punto de venta. Complete la información laboral o financiera que corresponda.
+2. Revise el producto y la cuota inicial; indique el plazo elegido y la **Fecha del primer vencimiento** acordada. Para una cotización comparativa, escoja el artículo que el cliente decidió comprar.
+3. Diligencie las dos referencias del cliente. Agregue uno o varios codeudores solo si el caso lo requiere.
+4. Pulse **Guardar solicitud**. Luego entre a **Gestionar** para completar las validaciones y los documentos. Guardar una solicitud no la aprueba.
 
 ### Estados comunes
 
-- **Pendiente:** aun falta informacion o revision.
-- **En estudio:** la solicitud esta siendo evaluada.
-- **Aprobada:** el credito fue aprobado.
-- **Rechazada:** el credito no fue aprobado.
+- **Documentos pendientes:** aún faltan soportes, correcciones o la confirmación del responsable.
+- **Documentación lista:** se confirmó que están los soportes necesarios.
+- **Crédito en estudio:** el equipo de crédito puede registrar su decisión.
+- **Aprobado** o **Rechazado:** el equipo de crédito ya registró la decisión.
 
 ### Documentos
 
-Cada solicitud tiene un checklist de documentos ligado al cliente. La lista se genera segun el perfil de requisitos elegido, por ejemplo Empleado, Independiente, Pensionado, Contado u otro perfil definido por la empresa.
+En **Gestionar → Documentos** puede adjuntar o descargar PDF e imágenes y verificar su estado. Use **Documentos de** para distinguir los archivos del cliente y los de cada codeudor. Los tipos de documentos del listado son opcionales: cargue solo los que correspondan y pulse **Documentación completa** cuando haya recibido todos los necesarios para ese caso.
 
-Desde la solicitud se puede:
-
-- Adjuntar archivos PDF o imagenes.
-- Marcar documentos como pendientes o recibidos.
-- Ver la fecha de vigencia de cada documento.
-- Identificar documentos vencidos o proximos a vencer.
-- Descargar el archivo cargado.
-
-Los usuarios con permiso de supervision pueden validar o rechazar documentos. Si un documento se rechaza, el sistema solicita el motivo para que el asesor sepa que debe corregir o pedir nuevamente.
-
-Cuando todos los documentos quedan recibidos o validados, la solicitud pasa a **Documentos recibidos** y el sistema muestra una alerta para revision del analista. Desde ahi se puede enviar formalmente a estudio, aprobar, rechazar o continuar el flujo correspondiente.
+Un aprobador de créditos, supervisor o administrador puede validar o rechazar soportes y **Devolver al vendedor** con un motivo. El vendedor corrige en el mismo expediente y usa **Reenviar correcciones**. El historial conserva el motivo y el reenvío.
 
 ### Estudio formal de credito
 
-El panel de estudio permite al supervisor o administrador controlar la revision antes de aprobar o negar.
+**Vendedor:** en **Estudio**, use los accesos a **RUNT** y **SIMIT** y registre ambas consultas, la identidad y las observaciones en **Validación inicial**.
 
-1. Use los botones **RUNT** y **SIMIT** para abrir las consultas externas. El sistema copia el numero de identificacion al portapapeles para facilitar la busqueda.
-2. Presione **Validacion inicial**.
-3. Marque si RUNT fue consultado, si SIMIT fue consultado y si la identidad fue validada.
-4. En observaciones, registre el resultado de la revision. Ejemplo: `RUNT y SIMIT consultados sin novedades. Identidad validada con cedula del cliente.`
-5. Use **Recalcular** para registrar valor aprobado, cuota inicial aprobada, plazo aprobado y cuota mensual aprobada por el analista.
-6. Cuando la solicitud este en estudio, seleccione una decision:
-   - **Aprobar:** conserva condiciones normales.
-   - **Con ajuste:** aprueba con valores recalculados por el analista.
-   - **Con codeudor:** deja la aprobacion condicionada a codeudor registrado.
-   - **Negar:** registra el motivo de negacion.
-7. Escriba las condiciones finales que deben quedar en la carta.
+**Equipo de crédito:** registre Datacrédito desde **Proceso**. Para **Enviar a estudio**, se necesita la validación inicial, Datacrédito del cliente y de los codeudores cuando aplique, la confirmación de documentación y que no haya documentos rechazados. Los documentos opcionales que no se necesitan para el caso pueden quedar sin adjuntar.
 
-Para enviar una solicitud a estudio, la **Validacion inicial** debe estar completa y los documentos no pueden estar pendientes o rechazados.
+Una vez que la solicitud esté en estudio, el aprobador, supervisor o administrador registra las condiciones en **Recalcular**, si hace falta, y toma la decisión en **Estudio**: **Aprobar**, **Con ajuste**, **Con codeudor** o **Negar**. Si aprueba, registra las condiciones para la carta; si niega, el motivo.
 
 ### Tablero de creditos: seguimiento de las solicitudes
 
 ![Resumen actual del tablero de creditos](./assets/manual/06-tablero-creditos.png)
 
-Administradores y supervisores pueden abrir **Credito → Tablero de creditos**. El resumen muestra solicitudes totales, procesos activos, casos que requieren atencion y bienvenidas completadas. Pulse **Actualizar** para consultar los cambios recientes.
+El aprobador de créditos, el supervisor y el administrador pueden abrir **Crédito → Tablero de créditos**. El resumen muestra solicitudes, procesos activos, casos que requieren atención y bienvenidas completadas.
 
 ![Buscador y primeras etapas del tablero de creditos](./assets/manual/06-tablero-etapas.png)
 
@@ -449,9 +496,9 @@ Busque por solicitud, cliente, cedula o producto y compruebe **Mostrando X de Y 
 
 ## 14. Codeudor y referencias
 
-![Modal actual de referencias personales del cliente](./assets/manual/06-referencias-cliente.png)
+![Referencia visual de los datos de una referencia personal](./assets/manual/06-referencias-cliente.png)
 
-Use **Referencias del cliente** para diligenciar las dos referencias con nombre, celular y relacion. Si registra un codeudor, se habilita **Referencias del codeudor** para sus propias referencias. Pulse **Listo** para volver al formulario y finalmente **Guardar** para guardar la solicitud.
+En **Referencias**, diligencie las dos referencias del cliente con nombre, celular y relación. Si registra un codeudor, complete también sus propias referencias. No repita teléfonos dentro de la solicitud. Pulse **Guardar solicitud** al terminar.
 
 ### Para que sirve
 
@@ -580,32 +627,9 @@ Prospectos permite registrar personas interesadas que todavia no son clientes co
 
 Cuando un prospecto muestra interes real, use la opcion de convertir o llevar a cliente. El sistema permite continuar con la creacion del cliente y completar los datos faltantes.
 
-## 19. Pipeline
+## 19. Seguimiento comercial
 
-![Pipeline](./assets/manual/08-pipeline.png)
-
-### Para que sirve
-
-El Pipeline muestra las oportunidades de venta por etapas. Funciona como un tablero para saber en que estado esta cada negocio.
-
-### Estados comerciales sugeridos
-
-- **Cotizado**
-- **Interesado**
-- **Documentos pendientes**
-- **Credito en estudio**
-- **Aprobado**
-- **Rechazado**
-- **Entregado**
-- **Desistido**
-
-### Mover una oportunidad
-
-Puede mover una tarjeta arrastrandola de una columna a otra. Al hacerlo, el sistema actualiza la etapa del negocio y ajusta la probabilidad segun la etapa.
-
-### Recomendacion de uso
-
-Mantenga el pipeline actualizado todos los dias. Esto permite que el Dashboard y los reportes muestren informacion real.
+En **Comercial → Cotizaciones**, revise el **Estado** y la **Próxima acción** de cada cotización. Si el cliente continúa, use **Iniciar solicitud**; si ya existe una, use **Continuar trámite** o **Ver expediente**, según el estado. Para revisar los pendientes y decisiones de un crédito, el equipo autorizado también puede usar **Crédito → Tablero de créditos**.
 
 ## 20. Actividades
 
@@ -683,7 +707,6 @@ Configuracion permite administrar datos generales del sistema. Esta opcion norma
 - **Etapas del pipeline:** configurar las columnas comerciales.
 - **Configuracion financiera:** definir las condiciones usadas por la empresa para calcular cuotas en las cotizaciones.
 - **Conceptos de cotizacion:** definir los campos de cargos que aparecen al crear una cotizacion.
-- **Perfiles de requisitos:** definir listas de documentos para empleado, independiente, pensionado, contado u otros perfiles propios de la empresa.
 - **Promociones / planes tacticos:** configurar descuentos automaticos por producto, marca, color, sede y vigencia.
 
 ### Empresas
@@ -711,19 +734,6 @@ La base de inventario se configura en la empresa porque identifica de donde sale
 10. Marque la sede como activa y guarde.
 
 La configuracion de inventario queda separada: la **empresa** define la base de datos de inventario, y cada **sede / punto de venta** define que bodegas de esa base puede usar. Si un vendedor tiene una sede asociada, el inventario que vera en cotizaciones sera el de las bodegas permitidas para esa sede. La seleccion desde la tabla **Bodega** evita errores al escribir codigos manualmente.
-
-### Perfiles de requisitos
-
-1. Entre a **Configuracion**.
-2. Busque la tarjeta **Perfiles de requisitos**.
-3. Presione **Nuevo perfil** o edite uno existente.
-4. Escriba nombre, codigo y descripcion del perfil.
-5. Marque si corresponde a una venta de contado.
-6. Agregue los documentos que se deben pedir al cliente.
-7. Defina el tipo de documento, nombre, orden y si es obligatorio.
-8. Guarde.
-
-Estos perfiles se usan en **Cotizaciones** y **Solicitudes de credito**. Al crear la solicitud, el sistema toma el perfil elegido y genera automaticamente el checklist de documentos pendientes.
 
 ### Promociones / planes tacticos
 
@@ -811,7 +821,7 @@ El sistema muestra mensajes cuando algo no puede completarse.
 - No cree clientes duplicados.
 - Complete telefono y correo siempre que sea posible.
 - Cree actividades despues de cada contacto importante.
-- Actualice el pipeline cuando cambie el estado real de la venta.
+- Registre cada avance en la cotización o en su solicitud de crédito para que el estado refleje el trámite real.
 - Adjunte documentos en la solicitud de credito.
 - Revise notificaciones internas al iniciar el dia.
 - Use Cliente 360 antes de contactar al cliente.
@@ -826,12 +836,12 @@ El sistema muestra mensajes cuando algo no puede completarse.
 4. Crear cotizacion.
 5. Hacer seguimiento con actividades.
 6. Si el cliente continua, completar solicitud de credito.
-7. Adjuntar documentos, codeudor y referencias si aplica.
-8. Registrar estudio de credito y decision.
+7. Completar referencias, validar RUNT, SIMIT e identidad y confirmar los documentos necesarios. Agregar codeudores si aplica.
+8. El equipo de crédito registra Datacrédito, envía a estudio y toma la decisión.
 9. Emitir orden de recaudo si corresponde.
 10. Registrar pagos parciales o totales de la orden.
 11. Crear y dar seguimiento a tramites de SOAT, matricula, placas o terceros.
-12. Actualizar pipeline segun avance.
+12. Si se aprueba el crédito, gestionar firmas y revisión final antes de autorizar la entrega.
 13. Si se concreta la venta, registrar entrega.
 14. Revisar reportes para seguimiento.
 
@@ -839,6 +849,7 @@ El sistema muestra mensajes cuando algo no puede completarse.
 
 | Fecha | Version | Cambio |
 | --- | --- | --- |
+| 2026-12-09 | 11.1 | Se incorpora un caso ficticio de la cotización a la aprobación y se actualizan los pasos de validación, documentación y estudio por rol. |
 | 2026-08-05 | 10.7 | Se agrega plan de cuota inicial en cotizaciones para registrar pago de hoy, pagos futuros e inicio estimado del credito. |
 | 2026-08-05 | 10.6 | Se agregan conceptos configurables de cotizacion por empresa para mostrar campos como seguro, matricula, impuestos u otros cargos en Nueva cotizacion. |
 | 2026-08-05 | 10.5 | Se mejora el buscador de productos dentro de cotizaciones para encontrar articulos por nombre, codigo, referencia, categoria, marca o color. |

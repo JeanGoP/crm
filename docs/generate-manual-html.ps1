@@ -38,12 +38,15 @@ function Add-Paragraph([string]$value) {
 }
 
 $style = ':root{color-scheme:light;--ink:#111827;--muted:#526071;--line:#d8e0e8;--brand:#155e75;--paper:#fff;--bg:#f5f7fb}body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.65}main{max-width:1040px;margin:0 auto;padding:42px 24px 72px}h1{font-size:38px;line-height:1.1;margin:0 0 18px;color:#0f172a}h2{font-size:26px;margin:44px 0 12px;padding-top:18px;border-top:1px solid var(--line);color:#0f172a}h3{font-size:18px;margin:24px 0 8px;color:var(--brand)}p,li{font-size:15px;color:var(--ink)}p{margin:8px 0}ul{margin:8px 0 14px 24px;padding:0}code{background:#eef5f8;color:#0f4f63;padding:2px 5px;border-radius:4px}figure{margin:18px 0 28px;border:1px solid var(--line);background:var(--paper);border-radius:10px;overflow:hidden;box-shadow:0 8px 22px rgba(15,23,42,.08)}figure img{display:block;width:100%;height:auto}figcaption{font-size:13px;color:var(--muted);padding:10px 14px;background:#fbfdff;border-top:1px solid var(--line)}table{width:100%;border-collapse:collapse;margin:14px 0 24px;background:var(--paper);border:1px solid var(--line)}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:top}th{background:#eef5f8;color:#0f4f63}.cover{background:#fff;border:1px solid var(--line);border-radius:10px;padding:24px 28px;margin-bottom:28px;box-shadow:0 8px 22px rgba(15,23,42,.06)}@media print{body{background:white}main{max-width:none;padding:0}figure{break-inside:avoid;box-shadow:none}h2{break-after:avoid}.cover{box-shadow:none}}'
+$style += '.manual-nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.manual-nav a{display:block;padding:5px 11px;border:1px solid #bcdbd0;border-radius:6px;background:#edf7f3;color:#145641;text-decoration:none;font-size:14px;font-weight:600}.manual-nav a:hover,.manual-nav a:focus-visible{text-decoration:underline}.practice{background:var(--paper);border:1px solid var(--line);border-top:4px solid #1b6350;border-radius:10px;padding:clamp(14px,3vw,26px)}.practice h2{border:0;margin:0 0 10px;padding:0}.practice h3{color:#145641;border-top:1px solid var(--line);padding-top:14px}.practice th{background:#edf7f3;color:#145641}.practice td,.practice th{overflow-wrap:anywhere}.practice .demo-note{background:#edf7f3;border-left:3px solid #1b6350;padding:8px 12px}.practice [id],#modulos{scroll-margin-top:12px}@media print{.manual-nav{display:none}.practice{border:0;padding:0}.practice h3{break-after:avoid}.practice tr{break-inside:avoid}}'
 
 [void]$sb.AppendLine('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Manual de usuario - EnMarcha CRM</title><style>' + $style + '</style></head><body><main>')
 
 $script:inList = $false
 $script:inTable = $false
 $script:tableHeader = $false
+$inPractice = $false
+$hasPractice = $lines -match '^## Caso pr.+ctico$'
 
 foreach ($line in $lines) {
     $trim = $line.TrimEnd()
@@ -72,21 +75,48 @@ foreach ($line in $lines) {
     }
 
     if ($trim -match '^Sistema: (.+)$') {
-        [void]$sb.AppendLine('<p><strong>Sistema:</strong> ' + (InlineMd $Matches[1]) + '</p></div>')
+        [void]$sb.AppendLine('<p><strong>Sistema:</strong> ' + (InlineMd $Matches[1]) + '</p>')
+        if ($hasPractice) {
+            [void]$sb.AppendLine('<nav class="manual-nav" aria-label="Contenido del manual"><a href="#caso-practico">Ver caso pr&#225;ctico</a><a href="#modulos">Ir al manual por m&#243;dulos</a></nav>')
+        }
+        [void]$sb.AppendLine('</div>')
         continue
     }
 
     if ($trim -match '^## (.+)$') {
         Close-List
         Close-Table
-        [void]$sb.AppendLine('<h2>' + (InlineMd $Matches[1]) + '</h2>')
+        $heading = $Matches[1]
+        $headingId = ''
+        if ($inPractice) {
+            [void]$sb.AppendLine('</section>')
+            $inPractice = $false
+            $headingId = ' id="modulos"'
+        }
+        if ($heading -match '^Caso pr.+ctico$') {
+            $inPractice = $true
+            [void]$sb.AppendLine('<section class="practice" aria-labelledby="caso-practico">')
+            $headingId = ' id="caso-practico"'
+        }
+        [void]$sb.AppendLine('<h2' + $headingId + '>' + (InlineMd $heading) + '</h2>')
         continue
     }
 
     if ($trim -match '^### (.+)$') {
         Close-List
         Close-Table
-        [void]$sb.AppendLine('<h3>' + (InlineMd $Matches[1]) + '</h3>')
+        $heading = $Matches[1]
+        $headingId = ''
+        if ($inPractice -and $heading -match '^([1-5])\. ') {
+            $headingId = ' id="caso-paso-' + $Matches[1] + '"'
+        }
+        [void]$sb.AppendLine('<h3' + $headingId + '>' + (InlineMd $heading) + '</h3>')
+        continue
+    }
+
+    if ($inPractice -and $trim.StartsWith('Todos los nombres,')) {
+        [void]$sb.AppendLine('<p class="demo-note">' + (InlineMd $trim) + '</p>')
+        [void]$sb.AppendLine('<nav class="manual-nav" aria-label="Etapas del caso"><a href="#caso-paso-1">1. Cotizaci&#243;n</a><a href="#caso-paso-2">2. Solicitud</a><a href="#caso-paso-3">3. Validaciones y soportes</a><a href="#caso-paso-4">4. Revisi&#243;n</a><a href="#caso-paso-5">5. Aprobaci&#243;n</a></nav>')
         continue
     }
 
@@ -136,7 +166,7 @@ foreach ($line in $lines) {
 
         if ($script:tableHeader) {
             [void]$sb.Append('<thead><tr>')
-            foreach ($cell in $cells) { [void]$sb.Append('<th>' + (InlineMd $cell) + '</th>') }
+            foreach ($cell in $cells) { [void]$sb.Append('<th scope="col">' + (InlineMd $cell) + '</th>') }
             [void]$sb.AppendLine('</tr></thead><tbody>')
             $script:tableHeader = $false
         } else {
@@ -152,6 +182,7 @@ foreach ($line in $lines) {
 
 Close-List
 Close-Table
+if ($inPractice) { [void]$sb.AppendLine('</section>') }
 [void]$sb.AppendLine('</main></body></html>')
 
 [IO.File]::WriteAllText($htmlPath, $sb.ToString(), [System.Text.UTF8Encoding]::new($false))
