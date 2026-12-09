@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123d33">
+  <title>Manual de usuario · EnMarcha CRM</title>
+  <style>@@CSS@@</style>
+</head>
+<body>
+  <a class="skip-link" href="#manual-content">Saltar al contenido</a>
+  <header class="topbar">
+    <a class="brand" href="#inicio"><span class="brand-mark" aria-hidden="true">E</span><span>EnMarcha CRM<small>Centro de ayuda</small></span></a>
+    <div class="top-tools" data-js hidden>
+      <div class="search-control" role="search" aria-label="Buscar en el manual">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"></circle><path d="m15 15 5 5"></path></svg>
+        <input type="search" id="manual-search" placeholder="Buscar en el manual" aria-label="Buscar en el manual" autocomplete="off">
+      </div>
+      <button type="button" class="button secondary" id="print-manual">Imprimir manual</button>
+    </div>
+  </header>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Índice del manual">
+      <details id="manual-index" open>
+        <summary>Índice del manual</summary>
+        <nav aria-label="Secciones del manual">
+          <p class="eyebrow">GUÍA DE USO</p>
+          <a class="nav-link" href="#inicio">Inicio</a>
+          <a class="nav-link" href="#caso-practico">Caso práctico</a>
+          <a class="nav-link" href="#modulos">Todos los módulos</a>
+          @@NAVIGATION@@
+        </nav>
+      </details>
+    </aside>
+    <main id="manual-content" tabindex="-1">
+      <section id="inicio" class="home-view" aria-labelledby="home-heading">
+        <div class="hero">
+          <div class="hero-content">
+            <p class="eyebrow">MANUAL DE USUARIO</p>
+            <h1 id="home-heading" tabindex="-1">Aprende a usar<br class="desktop-break"> EnMarcha CRM</h1>
+            <p>Sigue una venta desde la cotización hasta el crédito aprobado, o busca los pasos de una tarea concreta.</p>
+            <div class="actions">
+              <a class="button primary" href="#caso-practico">Ver caso práctico <span aria-hidden="true">→</span></a>
+              <a class="button on-dark" href="#modulos">Explorar módulos</a>
+            </div>
+          </div>
+          <div class="hero-flow" aria-hidden="true">
+            <span><i>01</i> Cotización</span>
+            <span><i>02</i> Solicitud</span>
+            <span><i>03</i> Aprobación</span>
+          </div>
+        </div>
+        <div class="home-quick">
+          <h2>Accesos rápidos</h2>
+          <div class="card-grid">
+            <a class="topic-card" href="#modulo-11"><span class="card-tag">COMERCIAL</span><strong>Crear una cotización</strong><span>Cliente, productos y plazos de pago.</span><span class="card-arrow" aria-hidden="true">→</span></a>
+            <a class="topic-card" href="#modulo-13"><span class="card-tag">CRÉDITO</span><strong>Gestionar una solicitud</strong><span>Soportes, validaciones y decisión.</span><span class="card-arrow" aria-hidden="true">→</span></a>
+            <a class="topic-card" href="#modulo-3"><span class="card-tag">EQUIPO</span><strong>Consultar los roles</strong><span>Quién registra, revisa y aprueba.</span><span class="card-arrow" aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </section>
+
+      <section id="modulos" class="catalog-view" aria-labelledby="modules-heading">
+        <p class="eyebrow">CONSULTA RÁPIDA</p>
+        <h2 id="modules-heading" class="page-heading" tabindex="-1">Manual por módulos</h2>
+        <p>Selecciona un tema para ver sus instrucciones y capturas.</p>
+        @@CATALOG@@
+      </section>
+
+      <section id="search-view" aria-labelledby="search-heading" hidden>
+        <p class="eyebrow">BUSCADOR</p>
+        <h2 id="search-heading" class="page-heading" tabindex="-1">Resultados de búsqueda</h2>
+        <p id="search-status" role="status"></p>
+        <button class="button secondary" id="clear-search" type="button">Limpiar búsqueda</button>
+        <ul class="search-results" id="search-results"></ul>
+      </section>
+
+      @@CONTENT@@
+      <footer class="manual-footer">EnMarcha CRM · Manual de usuario @@VERSION@@ · @@DATE@@</footer>
+    </main>
+  </div>
+  <dialog id="screenshot-dialog" aria-labelledby="screenshot-title">
+    <div class="dialog-heading"><h2 id="screenshot-title">Captura del sistema</h2><form method="dialog"><button class="button secondary" autofocus>Cerrar</button></form></div>
+    <img alt="">
+  </dialog>
+  <script>@@JS@@</script>
+</body>
+</html>

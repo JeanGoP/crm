@@ -1,7 +1,7 @@
 # Manual de usuario - EnMarcha CRM
 
 Ultima actualizacion: 2026-12-09
-Version del manual: 11.1
+Version del manual: 11.2
 Sistema: EnMarcha CRM para gestion comercial y ventas a credito  
 
 ## Caso práctico
@@ -849,6 +849,7 @@ El sistema muestra mensajes cuando algo no puede completarse.
 
 | Fecha | Version | Cambio |
 | --- | --- | --- |
+| 2026-12-09 | 11.2 | Se agrega un índice por áreas, búsqueda de temas, navegación por etapas, progreso de práctica y ampliación de capturas. |
 | 2026-12-09 | 11.1 | Se incorpora un caso ficticio de la cotización a la aprobación y se actualizan los pasos de validación, documentación y estudio por rol. |
 | 2026-08-05 | 10.7 | Se agrega plan de cuota inicial en cotizaciones para registrar pago de hoy, pagos futuros e inicio estimado del credito. |
 | 2026-08-05 | 10.6 | Se agregan conceptos configurables de cotizacion por empresa para mostrar campos como seguro, matricula, impuestos u otros cargos en Nueva cotizacion. |
