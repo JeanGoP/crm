@@ -5570,7 +5570,10 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                 <InitialPaymentPlanEditor item={v.bundlePayment} onChange={patch => set({ bundlePayment: { ...v.bundlePayment, ...patch } })} />
               </>}
               <QuoteSimulationPreview isCash={v.isCash} value={{ ...v.bundlePayment, productPrice: bundleTotal }}
-                bundleItems={quoteItems.map(item => ({ ...item, ...quoteChargeTotals(item, activeChargeConcepts, products.find(p => p.id === item.productId)) }))}
+                bundleItems={quoteItems.map(item => {
+                  const product = products.find(p => p.id === item.productId);
+                  return { ...item, ...quoteChargeTotals(item, activeChargeConcepts, product), product };
+                })}
                 selectedProduct={products.find(p => p.id === quoteItems[0]?.productId)} salesPointId={selectedSalesPointId} salesPointRateId={selectedSalesPointRateId} compact />
             </Stack>
           </Paper>}
@@ -5610,86 +5613,82 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
   </QuoteDraftPage>;
 }
 
-function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPointRateId, compact = false, isCash = false, bundleItems }: { bundleItems?: typeof emptyQuoteItem[]; isCash?: boolean; value: typeof emptyQuoteItem; selectedProduct?: Product; salesPointId?: string; salesPointRateId?: string; compact?: boolean }) {
-  const completeDownPayment = isCash ? 0 : quotePayments(value.downPayment, value.extraPayment).downPayment;
-  const [simulation, setSimulation] = useState<QuoteSimulationResult>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const productPrice = Math.max(Number(value.productPrice) || 0, 0);
-  const termsRequest = JSON.stringify(value.terms);
-  const bundleRequest = JSON.stringify(bundleItems?.map(item => ({ productId: item.productId, productPrice: item.productPrice, insurance: item.insurance, administrativeFees: item.administrativeFees })));
+type QuotePreviewItem = typeof emptyQuoteItem & { product?: Product };
+type QuotePreviewState = { request: string; attempt: number } & (
+  { status: 'loading' } | { status: 'ready'; result: QuoteSimulationResult } | { status: 'error'; message: string }
+);
+
+function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPointRateId, compact = false, isCash = false, bundleItems }: { bundleItems?: QuotePreviewItem[]; isCash?: boolean; value: typeof emptyQuoteItem; selectedProduct?: Product; salesPointId?: string; salesPointRateId?: string; compact?: boolean }) {
+  const [state, setState] = useState<QuotePreviewState>();
+  const [attempt, setAttempt] = useState(0);
+  const items = bundleItems ?? [{ ...value, product: selectedProduct }];
+  const maxTerm = Math.min(...items.map(item => quoteTermLimit(item.product?.category)));
+  const hasPrices = items.every(({ product, productPrice }) => {
+    if (Number(productPrice) > 0) return true;
+    const branchPrice = isApplianceCategoryName(product?.category) ? product?.salesPointPrices
+      ?.filter(price => price.active && price.salesPointId === salesPointId)
+      .sort((left, right) => (right.priceValidFrom ?? '').localeCompare(left.priceValidFrom ?? ''))[0]?.price : undefined;
+    return Number(branchPrice ?? product?.price) > 0;
+  });
+  const waitingFor = !selectedProduct?.id || !items.length || items.some(item => !item.product?.id) ? 'Selecciona un producto para ver la cotización.'
+    : !hasPrices ? 'Ingresa el precio para ver la cotización.'
+      : !salesPointId ? 'Selecciona la sede para ver la cotización.'
+        : !isCash && (!value.terms.length || value.terms.some(term => !Number.isInteger(term) || term < 1 || term > maxTerm))
+          ? 'Selecciona un plazo válido para calcular las cuotas.' : '';
+  const request = waitingFor ? '' : JSON.stringify({
+    isCash,
+    terms: isCash ? null : value.terms,
+    items: bundleItems?.map(({ productId, productPrice, insurance, administrativeFees }) => ({ productId, productPrice, insurance, administrativeFees })) ?? null,
+    productId: selectedProduct?.id,
+    productPrice: Math.max(Number(value.productPrice) || 0, 0),
+    downPayment: isCash ? 0 : quotePayments(value.downPayment, value.extraPayment).downPayment,
+    insurance: isCash ? 0 : Number(value.insurance),
+    administrativeFees: isCash ? 0 : Number(value.administrativeFees),
+    termMonths: isCash ? 0 : Number(value.termMonths),
+    monthlyInterestRate: isCash ? 0 : Number(value.monthlyInterestRate),
+    salesPointId,
+    salesPointRateId: isCash ? null : salesPointRateId || null
+  });
 
   useEffect(() => {
-    if (!selectedProduct?.id) {
-      setSimulation(undefined);
-      setError('');
-      return undefined;
-    }
-
-    let cancelled = false;
-    setSimulation(undefined);
+    setState(undefined);
+    if (!request) return;
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      setLoading(true);
-      setError('');
-      api.post<QuoteSimulationResult>('/api/quotes/simulate', {
-        isCash,
-        terms: isCash ? null : JSON.parse(termsRequest),
-        items: bundleRequest ? JSON.parse(bundleRequest) : null,
-        productId: selectedProduct.id,
-        productPrice,
-        downPayment: completeDownPayment,
-        insurance: isCash ? 0 : Number(value.insurance),
-        administrativeFees: isCash ? 0 : Number(value.administrativeFees),
-        termMonths: isCash ? 0 : Number(value.termMonths),
-        monthlyInterestRate: isCash ? 0 : Number(value.monthlyInterestRate),
-        salesPointId: salesPointId || null,
-        salesPointRateId: isCash ? null : salesPointRateId || null
+      setState({ request, attempt, status: 'loading' });
+      api.post<QuoteSimulationResult>('/api/quotes/simulate', JSON.parse(request), {
+        signal: controller.signal,
+        timeout: 15000
       })
-        .then(({ data }) => { if (!cancelled) setSimulation(data); })
-        .catch((err) => { if (!cancelled) setError(apiError(err)); })
-        .finally(() => { if (!cancelled) setLoading(false); });
+        .then(({ data }) => {
+          if (!controller.signal.aborted) setState({ request, attempt, status: 'ready', result: data });
+        })
+        .catch((err: AxiosError) => {
+          if (!controller.signal.aborted) setState({ request, attempt, status: 'error', message: err.code === 'ECONNABORTED'
+            ? 'El cálculo tardó demasiado. Intenta de nuevo.' : apiError(err) });
+        });
     }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [request, attempt]);
 
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [termsRequest, bundleRequest, isCash, selectedProduct?.id, productPrice, completeDownPayment, value.insurance, value.administrativeFees, value.termMonths, value.monthlyInterestRate, salesPointId, salesPointRateId]);
+  const current = state?.request === request && state.attempt === attempt ? state : undefined;
+  const preview = current?.status === 'ready' ? current.result : undefined;
 
-  const insurance = isCash ? 0 : Math.max(Number(value.insurance) || 0, 0);
-  const administrativeFees = isCash ? 0 : Math.max(Number(value.administrativeFees) || 0, 0);
-  const totalToFinance = productPrice + insurance + administrativeFees;
-  const fallbackDownPayment = Math.min(completeDownPayment, totalToFinance);
-  const fallbackTermMonths = Math.max(Number(value.termMonths) || 1, 1);
-  const fallbackFinanced = Math.max(totalToFinance - fallbackDownPayment, 0);
-  const fallbackPayment = estimateMonthlyPayment(fallbackFinanced, fallbackTermMonths, Number(value.monthlyInterestRate) || 0);
-  const preview = (isCash === (simulation?.creditType === 'Contado') ? simulation : undefined) ?? {
-    downPayment: fallbackDownPayment,
-    insurance,
-    administrativeFees,
-    termMonths: fallbackTermMonths,
-    monthlyInterestRate: Number(value.monthlyInterestRate) || 0,
-    salesPointRateId: salesPointRateId || undefined,
-    salesPointRateName: undefined,
-    promotionId: undefined,
-    promotionName: undefined,
-    promotionDiscount: 0,
-    discountedProductPrice: productPrice,
-    financedAmount: fallbackFinanced,
-    estimatedMonthlyPayment: fallbackPayment,
-    estimatedTotalPayment: fallbackDownPayment + fallbackPayment * fallbackTermMonths,
-    creditType: 'Vista previa',
-    usedCompanyFinancialSettings: false
-  };
-
-  if (!isCash && !simulation) return <Paper variant="outlined" sx={{ p: 2 }}>{error ? <Alert severity="warning">{error}</Alert> : <><LinearProgress /><Typography>Calculando alternativas...</Typography></>}</Paper>;
   return <Paper variant="outlined" sx={{ p: compact ? 1.25 : 2, bgcolor: compact ? uiSurface : uiSoft, height: '100%' }}>
     <Stack spacing={compact ? 0.75 : 1.5}>
-      {loading && <LinearProgress />}
-      {error && <Alert severity="warning">{error}</Alert>}
-      {preview.salesPointRateName && <Typography variant="caption" color="primary" fontWeight={800}>Tasa: {preview.salesPointRateName}</Typography>}
-      {isCash ? <Box><Typography fontWeight={800}>Contado</Typography><Typography variant="caption" color="text.secondary">Precio de contado</Typography><Typography fontWeight={900}>{money(preview.discountedProductPrice)}</Typography>{preview.promotionDiscount > 0 && <Typography color="success.main">Descuento: {money(preview.promotionDiscount)}</Typography>}</Box> : compact
+      {waitingFor && <Typography variant="body2" color="text.secondary">{waitingFor}</Typography>}
+      {!waitingFor && !current && <Typography variant="body2" color="text.secondary">Vista previa de la cotización</Typography>}
+      {current?.status === 'loading' && <>
+        <LinearProgress aria-label="Calculando cotización" />
+        <Typography variant="body2" role="status">{isCash ? 'Calculando precio de contado…' : 'Calculando alternativas…'}</Typography>
+      </>}
+      {current?.status === 'error' && <Alert severity="warning" action={<Button size="small" color="inherit" onClick={() => setAttempt(count => count + 1)}>Reintentar</Button>}>{current.message}</Alert>}
+      {preview?.salesPointRateName && <Typography variant="caption" color="primary" fontWeight={800}>Tasa: {preview.salesPointRateName}</Typography>}
+      {preview && (isCash ? <Box><Typography fontWeight={800}>Contado</Typography><Typography variant="caption" color="text.secondary">Precio de contado</Typography><Typography fontWeight={900}>{money(preview.discountedProductPrice)}</Typography>{preview.promotionDiscount > 0 && <Typography color="success.main">Descuento: {money(preview.promotionDiscount)}</Typography>}</Box> : compact
         ? <Stack spacing={0.5}>
           {preview.promotionDiscount > 0 && <Typography variant="caption" color="success.main" fontWeight={800}>{preview.promotionName ?? 'Promocion'}: -{money(preview.promotionDiscount)}</Typography>}
           <Box><Typography variant="caption" color="text.secondary">Financiado</Typography><Typography fontWeight={800}>{money(preview.financedAmount)}</Typography></Box>
-          {(simulation?.financingOptions ?? []).map(option => <Stack key={option.termMonths} direction="row" justifyContent="space-between" gap={1}>
+          {(preview.financingOptions ?? []).map(option => <Stack key={option.termMonths} direction="row" justifyContent="space-between" gap={1}>
             <Typography>{option.termMonths} cuotas</Typography><Typography fontWeight={800}>{money(option.monthlyPayment)}</Typography>
           </Stack>)}
         </Stack>
@@ -5697,7 +5696,7 @@ function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPoi
           <Box><Typography variant="caption" color="text.secondary">Valor producto</Typography><Typography fontWeight={700}>{money(preview.discountedProductPrice)}</Typography>{preview.promotionDiscount > 0 && <Typography variant="caption" color="success.main">Descuento {money(preview.promotionDiscount)}</Typography>}</Box>
           <Box><Typography variant="caption" color="text.secondary">Total financiado</Typography><Typography fontWeight={700}>{money(preview.financedAmount)}</Typography></Box>
           <Box><Typography variant="caption" color="text.secondary">Cuota aproximada</Typography><Typography fontWeight={700}>{money(preview.estimatedMonthlyPayment)}</Typography></Box>
-        </FieldGrid>}
+        </FieldGrid>)}
     </Stack>
   </Paper>;
 }
@@ -7189,14 +7188,6 @@ function timelineColor(tone: CustomerTimelineItem['tone']) {
 }
 function timelineChipColor(tone: CustomerTimelineItem['tone']) {
   return tone === 'success' || tone === 'warning' || tone === 'error' ? tone : undefined;
-}
-function estimateMonthlyPayment(financedAmount: number, termMonths: number, monthlyInterestRate: number) {
-  if (financedAmount <= 0) return 0;
-  const rate = monthlyInterestRate / 100;
-  const payment = rate === 0
-    ? financedAmount / termMonths
-    : financedAmount * rate / (1 - Math.pow(1 + rate, -termMonths));
-  return Math.round(payment);
 }
 function whatsappUrl(value: string, message?: string) {
   const digits = value.replace(/\D/g, '');
