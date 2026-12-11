@@ -2,6 +2,8 @@
 
 Sistema CRM profesional multiempresa con backend ASP.NET Core .NET 8, SQL Server y frontend React + TypeScript para Netlify.
 
+Para retomar el desarrollo desde otra cuenta, consulte la [guía de entrega del CRM, ERP y Kassa](docs/GUIA_DE_ENTREGA_CRM_ERP.md).
+
 ## Estructura
 
 - `src/CrmSaas.Domain`: entidades de dominio en español y enums del CRM.
