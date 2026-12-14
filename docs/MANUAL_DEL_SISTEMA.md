@@ -472,7 +472,7 @@ Use **Iniciar solicitud** desde la fila de la cotización o abra **Crédito → 
 
 ### Documentos
 
-En **Gestionar → Documentos** puede adjuntar o descargar PDF e imágenes y verificar su estado. Use **Documentos de** para distinguir los archivos del cliente y los de cada codeudor. Los tipos de documentos del listado son opcionales: cargue solo los que correspondan y pulse **Documentación completa** cuando haya recibido todos los necesarios para ese caso.
+En **Gestionar → Documentos** puede adjuntar o descargar PDF e imágenes y verificar su estado. Si el documento ya tiene un archivo, pulse **Ver** para revisarlo en pantalla sin guardarlo en su equipo. Use **Documentos de** para distinguir los archivos del cliente y los de cada codeudor. Los tipos de documentos del listado son opcionales: cargue solo los que correspondan y pulse **Documentación completa** cuando haya recibido todos los necesarios para ese caso.
 
 Un aprobador de créditos, supervisor o administrador puede validar o rechazar soportes y **Devolver al vendedor** con un motivo. El vendedor corrige en el mismo expediente y usa **Reenviar correcciones**. El historial conserva el motivo y el reenvío.
 

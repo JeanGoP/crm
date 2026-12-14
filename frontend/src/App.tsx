@@ -47,6 +47,7 @@ import { QuoteFollowUpDialog, type QuoteFollowUp } from './QuoteFollowUpDialog';
 import { CustomersTable } from './CustomersTable';
 import { CompactRecordsTable } from './CompactRecordsTable';
 import { CreditFormDetailsFields, type CreditFormDetails } from './CreditFormDetailsFields';
+import { CreditDocumentPreviewDialog } from './CreditDocumentPreviewDialog';
 import { NotificationCenter } from './NotificationCenter';
 import { CommercialReportsPdfPage } from './CommercialReportsPdfPage';
 import { QuoteDraftPage, type DraftPageConfig } from './QuoteDraftPage';
@@ -6210,6 +6211,7 @@ function DocumentSummary({ application, onUpdate, onUpload, onDownload, onDelete
   const [confirmComplete, setConfirmComplete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [completionError, setCompletionError] = useState('');
+  const [previewDocument, setPreviewDocument] = useState<CreditDocument>();
   const [rejectionTarget, setRejectionTarget] = useState<CreditDocument>();
   const [rejectionCategory, setRejectionCategory] = useState('Ilegible');
   const [rejectionDetail, setRejectionDetail] = useState('');
@@ -6272,7 +6274,7 @@ function DocumentSummary({ application, onUpdate, onUpload, onDownload, onDelete
           {document.rejectionReason && <Typography variant="caption" color="error">Motivo: {document.rejectionReason}</Typography>}
           {document.validatedBy && <Typography variant="caption" color="success.main">Validado por {document.validatedBy}</Typography>}
         </Stack>
-        <Stack direction="row" alignItems="center" gap={.5} sx={{ flexShrink: 0 }}>
+        <Stack direction="row" alignItems="center" gap={.5} flexWrap="wrap">
           <Tooltip title="Subir documento">
             <IconButton component="label" size="small" disabled={!canChangeFiles} color={document.hasFile ? 'success' : 'primary'}>
               <UploadFile fontSize="small" />
@@ -6283,6 +6285,10 @@ function DocumentSummary({ application, onUpdate, onUpload, onDownload, onDelete
               }} />
             </IconButton>
           </Tooltip>
+          {document.hasFile && <Button size="small" startIcon={<Visibility fontSize="small" />}
+            aria-label={`Ver documento: ${document.name}`} onClick={() => setPreviewDocument(document)}>
+            Ver
+          </Button>}
           {document.hasFile && <Tooltip title="Descargar documento">
             <IconButton size="small" onClick={() => onDownload(application, document)}>
               <Download fontSize="small" />
@@ -6302,6 +6308,8 @@ function DocumentSummary({ application, onUpdate, onUpload, onDownload, onDelete
     })}
       </Box>
     </Box>)}
+    {previewDocument && <CreditDocumentPreviewDialog key={previewDocument.id} applicationId={application.id}
+      attachment={previewDocument} onClose={() => setPreviewDocument(undefined)} />}
     <Dialog open={Boolean(rejectionTarget)} onClose={() => setRejectionTarget(undefined)} fullWidth maxWidth="sm">
       <DialogTitle>Devolver documento al vendedor</DialogTitle>
       <DialogContent dividers>
