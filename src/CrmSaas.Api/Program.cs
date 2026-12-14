@@ -31,6 +31,11 @@ builder.Services.AddControllers();
 builder.Services.AddSingleton<NotificationBroadcaster>();
 builder.Services.AddScoped<InternalNotificationService>();
 builder.Services.AddScoped<ErpCreditExportService>();
+builder.Services.Configure<QuoteWhatsAppOptions>(builder.Configuration.GetSection("WhatsAppQuotes"));
+builder.Services.AddScoped<QuoteWhatsAppService>();
+builder.Services.AddHostedService<QuoteWhatsAppWorker>();
+builder.Services.AddHttpClient(nameof(QuoteWhatsAppWorker), client => client.Timeout = TimeSpan.FromSeconds(10))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<CrmErpTokenService>();
 builder.Services.AddHostedService<ErpCreditExportWorker>();
 builder.Services.AddHttpClient();

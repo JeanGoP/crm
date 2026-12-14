@@ -384,7 +384,8 @@ public sealed record QuoteDto(
     DateTime? NextActionAt = null,
     string? NextActionUrl = null,
     string? CreatorEmail = null,
-    Guid? CreditApplicationId = null);
+    Guid? CreditApplicationId = null,
+    string? WhatsAppStatus = null);
 public sealed record QuoteFollowUpDto(string Outcome, string? Notes, DateTime? NextContactAt);
 public sealed record CreateQuoteDto(
     TipoIdentificacionColombia IdentificationType,
@@ -409,7 +410,8 @@ public sealed record CreateQuoteDto(
     Guid? SalesPointRateId,
     string? Notes,
     bool IsCash = false,
-    QuoteBundlePaymentDto? BundlePayment = null);
+    QuoteBundlePaymentDto? BundlePayment = null,
+    bool SendByWhatsApp = false);
 
 public sealed record ColombianIdentityLookupDto(
     string DocumentNumber,

@@ -17,9 +17,36 @@ namespace CrmSaas.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/quotes")]
-public sealed class QuotesController(CrmDbContext db, ITenantContext tenantContext) : ControllerBase
+public sealed class QuotesController(CrmDbContext db, ITenantContext tenantContext, QuoteWhatsAppService whatsApp) : ControllerBase
 {
     private const string AutomaticFollowUpTitle = "Llamar al cliente mañana";
+
+    [HttpGet("whatsapp")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult WhatsAppAvailability() => Ok(new
+    {
+        enabled = whatsApp.Settings.CanSend(tenantContext.EmpresaId),
+        testMode = whatsApp.Settings.TestMode
+    });
+
+    [HttpGet("{id:guid}/whatsapp")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> WhatsAppStatus(Guid id, CancellationToken cancellationToken)
+    {
+        var quote = await db.Cotizaciones.AsNoTracking().Where(x => x.Id == id)
+            .Select(x => new { x.UsuarioCreacion }).FirstOrDefaultAsync(cancellationToken)
+            ?? throw new KeyNotFoundException("Cotizacion no encontrada.");
+        if (!User.IsInRole("Administrador") && !User.IsInRole("Supervisor")
+            && !string.Equals(User.FindFirstValue("global_admin"), "true", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(quote.UsuarioCreacion, tenantContext.UsuarioActual, StringComparison.OrdinalIgnoreCase))
+            return Forbid();
+        var message = await db.QuoteWhatsAppMessages.AsNoTracking().Where(x => x.QuoteId == id)
+            .Select(x => new { x.Status, x.ExpiresUtc, x.StartedUtc }).SingleOrDefaultAsync(cancellationToken);
+        var status = message?.Status;
+        if (message is not null && status == "pending" && message.ExpiresUtc <= DateTime.UtcNow) status = "failed";
+        if (message is not null && status == "processing" && message.StartedUtc <= DateTime.UtcNow.AddMinutes(-2)) status = "unconfirmed";
+        return Ok(new { status });
+    }
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyCollection<QuoteDto>>> Get(CancellationToken cancellationToken)
@@ -433,17 +460,17 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
 
         quote.Negocio = deal;
         quote.NegocioId = deal.Id;
+        quote.Producto = product;
+        foreach (var item in quote.Items) item.Producto = products[item.ProductoId];
         db.Cotizaciones.Add(quote);
         db.Negocios.Add(deal);
         db.Actividades.Add(followUp);
+        var whatsAppStatus = dto.SendByWhatsApp
+            ? whatsApp.Queue(tenantContext.EmpresaId, ToDto(quote), dto.PhoneCountryCode, dto.PhoneNumber, dto.IsCash)
+            : null;
         await db.SaveChangesAsync(cancellationToken);
-        quote.Producto = product;
-        foreach (var item in quote.Items)
-        {
-            item.Producto = products[item.ProductoId];
-        }
 
-        return Ok(ToDto(quote));
+        return Ok(ToDto(quote) with { WhatsAppStatus = whatsAppStatus });
     }
 
     [HttpPost("simulate")]

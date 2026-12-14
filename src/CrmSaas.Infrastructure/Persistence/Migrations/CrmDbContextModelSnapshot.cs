@@ -2420,6 +2420,80 @@ namespace CrmSaas.Infrastructure.Persistence.Migrations
                     b.ToTable("PuntosVenta", (string)null);
                 });
 
+            modelBuilder.Entity("CrmSaas.Domain.Entities.QuoteWhatsAppMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ExpiresUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaActualizacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ProviderErrorCode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid>("QuoteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Recipient")
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)");
+
+                    b.Property<string>("SenderId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime?>("StartedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("TestMode")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("UsuarioActualizacion")
+                        .HasMaxLength(180)
+                        .HasColumnType("nvarchar(180)");
+
+                    b.Property<string>("UsuarioCreacion")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("nvarchar(180)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId");
+
+                    b.HasIndex("QuoteId");
+
+                    b.HasIndex("EmpresaId", "QuoteId")
+                        .IsUnique();
+
+                    b.HasIndex("EmpresaId", "Status", "ExpiresUtc");
+
+                    b.ToTable("QuoteWhatsAppMessages", (string)null);
+                });
+
             modelBuilder.Entity("CrmSaas.Domain.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3485,6 +3559,15 @@ namespace CrmSaas.Infrastructure.Persistence.Migrations
                     b.Navigation("Promocion");
 
                     b.Navigation("PuntoVenta");
+                });
+
+            modelBuilder.Entity("CrmSaas.Domain.Entities.QuoteWhatsAppMessage", b =>
+                {
+                    b.HasOne("CrmSaas.Domain.Entities.Cotizacion", null)
+                        .WithMany()
+                        .HasForeignKey("QuoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CrmSaas.Domain.Entities.RefreshToken", b =>

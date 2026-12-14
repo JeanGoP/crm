@@ -44,6 +44,7 @@ import { quotePayments, isQuoteBundle, quoteTermLimit, quoteCustomerName, curren
 import { findDuplicateCreditPhones, duplicateCreditPhoneMessage, creditPhoneFieldError } from './creditPhones';
 import { QuotesTable } from './QuotesTable';
 import { QuoteFollowUpDialog, type QuoteFollowUp } from './QuoteFollowUpDialog';
+import { QuoteWhatsAppStatus } from './QuoteWhatsAppStatus';
 import { CustomersTable } from './CustomersTable';
 import { CompactRecordsTable } from './CompactRecordsTable';
 import { CreditFormDetailsFields, type CreditFormDetails } from './CreditFormDetailsFields';
@@ -283,7 +284,7 @@ const emptySalesPointRate = { id: '', name: 'Tasa general', factorMonthlyRate: 4
 const emptySalesPoint = { name: '', code: '', city: '', address: '', phone: '', mainBrand: 'Honda', brandLogoDataUrl: '', factorMonthlyRate: 4.5, maxTermMonths: 30, quoteValidityDays: 7, deliveryMode: 'ConSoat', soatDays: 14, registrationDays: 20, soatProvider: '', registrationAgent: '', commercialTerms: 'Cotizacion sujeta a disponibilidad del producto, validacion comercial y aprobacion final.', externalInventoryWarehouseCodes: '', rates: [emptySalesPointRate], active: true };
 const emptyPromotion = { name: '', code: '', discountType: 'Valor', discountValue: 0, productId: '', brand: '', color: '', salesPointIds: [] as string[], validFrom: today, validUntil: today, active: true };
 const emptyQuoteItem = { terms: [24] as number[], productId: '', productPrice: 0, downPayment: 0, extraPayment: 0, initialPaymentSchedule: [] as { dueDate: string; amount: number }[], insurance: 0, administrativeFees: 0, chargeValues: {} as Record<string, number>, termMonths: 24, monthlyInterestRate: 2.2, inventoryWarehouseCode: '', inventoryWarehouseName: '', inventoryPresentation: '', inventorySerialNumber: '', inventoryEngineNumber: '', inventoryChassisNumber: '' };
-const emptyQuote = { bundlePayment: { ...emptyQuoteItem }, isCash: false, identificationType: 1, identificationNumber: '', customerFirstNames: '', customerLastNames: '', customerFirstName: '', customerMiddleName: '', customerLastName: '', customerSecondLastName: '', phoneCountryCode: '+57', phoneNumber: '', requirementProfileId: '', salesPointId: '', salesPointRateId: '', productId: '', downPayment: 0, insurance: 0, administrativeFees: 0, termMonths: 24, monthlyInterestRate: 2.2, items: [emptyQuoteItem], notes: '' };
+const emptyQuote = { bundlePayment: { ...emptyQuoteItem }, isCash: false, identificationType: 1, identificationNumber: '', customerFirstNames: '', customerLastNames: '', customerFirstName: '', customerMiddleName: '', customerLastName: '', customerSecondLastName: '', phoneCountryCode: '+57', phoneNumber: '', sendByWhatsApp: false, requirementProfileId: '', salesPointId: '', salesPointRateId: '', productId: '', downPayment: 0, insurance: 0, administrativeFees: 0, termMonths: 24, monthlyInterestRate: 2.2, items: [emptyQuoteItem], notes: '' };
 const emptyCoDebtor: CreditCoDebtor = { name: '', identification: '', mobile: '', relationship: '', monthlyIncome: 0, reference1Name: '', reference1Mobile: '', reference1Relationship: '', reference2Name: '', reference2Mobile: '', reference2Relationship: '', active: true };
 const emptyCreditApplication = {
   formDetails: {} as CreditFormDetails,
@@ -1661,6 +1662,7 @@ function NewQuotePage() {
   const categoryResource = useResource<ProductCategory[]>('/api/product-categories');
   const chargeResource = useResource<QuoteChargeConcept[]>('/api/quote-charge-concepts');
   const salesPointResource = useResource<QuoteSalesPoint[]>('/api/quotes/sales-points');
+  const { data: whatsApp } = useResource<{ enabled: boolean; testMode: boolean }>('/api/quotes/whatsapp');
   const resources = [productResource, categoryResource, chargeResource, salesPointResource];
   const loadError = resources.find((resource) => resource.error)?.error;
   const products = (productResource.data ?? []).filter((product) => product.active);
@@ -1764,6 +1766,7 @@ function NewQuotePage() {
   </Stack>;
 
   return <QuoteEditor products={products} productCategories={productCategories} quoteChargeConcepts={quoteChargeConcepts}
+    whatsApp={whatsApp}
     salesPoints={quoteSalesPoints} canChooseSalesPoint={currentUser?.roles.some((role) => role === 'Administrador' || role === 'Supervisor') ?? false}
     onSave={save} onSaved={(quote) => navigate('/cotizaciones', { replace: true, state: { createdQuote: quote } })} />;
 }
@@ -5265,12 +5268,13 @@ function ProductPhotosManager({ product }: { product: Product }) {
   </Paper>;
 }
 
-function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPoints, canChooseSalesPoint, onSave, onSaved }: {
+function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPoints, canChooseSalesPoint, whatsApp, onSave, onSaved }: {
   products: Product[];
   productCategories: ProductCategory[];
   quoteChargeConcepts: QuoteChargeConcept[];
   salesPoints: QuoteSalesPoint[];
   canChooseSalesPoint: boolean;
+  whatsApp?: { enabled: boolean; testMode: boolean };
   onSave: (draft: typeof emptyQuote) => Promise<Quote>;
   onSaved: (quote: Quote) => void;
 }) {
@@ -5310,6 +5314,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
       const { data } = await api.get<ColombianIdentityLookup>('/api/identity/colombia/cedula', { params: { documentNumber: digits } });
       set({
         identificationNumber: data.documentNumber || digits,
+        sendByWhatsApp: false,
         customerFirstName: quoteCustomerName(data.firstName ?? value.customerFirstName),
         customerMiddleName: quoteCustomerName(data.middleName ?? value.customerMiddleName),
         customerLastName: quoteCustomerName(data.lastName ?? value.customerLastName),
@@ -5410,7 +5415,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                 <TextField select label="Tipo de documento" value={v.identificationType} onChange={(e) => set({ identificationType: Number(e.target.value) })}>
                   {identificationOptions.map((option) => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
                 </TextField>
-                <TextField label="N.º de documento" value={v.identificationNumber} onChange={(e) => set({ identificationNumber: e.target.value })} />
+                <TextField label="N.º de documento" value={v.identificationNumber} onChange={(e) => set({ identificationNumber: e.target.value, sendByWhatsApp: false })} />
                 <Stack className="quoteIdentityActions" direction="row" useFlexGap flexWrap="wrap" gap={.75} alignItems="center" role="group" aria-label="Consultas de identificación">
                   <Button size="small" variant="outlined" disabled={identityLoading || !identificationDigits(v.identificationNumber)} onClick={() => void lookupIdentity(v, set)}>
                     {identityLoading ? 'Consultando…' : 'Consultar'}
@@ -5426,9 +5431,17 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                 <TextField fullWidth label="Segundo apellido" value={v.customerSecondLastName} onChange={(e) => set({ customerSecondLastName: quoteCustomerName(e.target.value), customerLastNames: fullLastNames(v.customerLastName, quoteCustomerName(e.target.value)) })} />
               </div>
               <div className="quoteContactGrid" role="group" aria-label="Teléfono de contacto">
-                <TextField label="Indicativo" value={v.phoneCountryCode} onChange={(e) => set({ phoneCountryCode: e.target.value })} />
-                <TextField required label="WhatsApp / teléfono" value={v.phoneNumber} type="tel" slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => set({ phoneNumber: e.target.value })} />
+                <TextField label="Indicativo" value={v.phoneCountryCode} onChange={(e) => set({ phoneCountryCode: e.target.value, sendByWhatsApp: false })} />
+                <TextField required label="WhatsApp / teléfono" value={v.phoneNumber} type="tel" slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => set({ phoneNumber: e.target.value, sendByWhatsApp: false })} />
               </div>
+              {whatsApp?.enabled && <Stack sx={{ mt: -.5 }}>
+                <FormControlLabel control={<Checkbox size="small" checked={v.sendByWhatsApp}
+                  onChange={(e) => set({ sendByWhatsApp: e.target.checked })} />}
+                  label="El cliente autorizó recibir esta cotización por WhatsApp" />
+                <Typography variant="caption" color="text.secondary">
+                  {whatsApp.testMode ? 'Modo de prueba: escribe el número del destinatario verificado en Meta, no el número emisor de prueba.' : 'Se enviará automáticamente al número indicado al guardar.'}
+                </Typography>
+              </Stack>}
             </div>
             <div className="quoteSaleDetails" role="group" aria-labelledby="quote-sale-title">
               <Typography id="quote-sale-title" component="h3" variant="h6" fontWeight={850}>Sede y forma de pago</Typography>
@@ -5812,6 +5825,7 @@ function QuotePdfPreviewDialog({ quote, onClose, onDownload }: { quote?: Quote; 
     </DialogTitle>
     <DialogContent sx={{ p: { xs: 1.5, sm: 2 } }}>
       <Stack spacing={2}>
+        {quote && <QuoteWhatsAppStatus key={quote.id} quoteId={quote.id} initialStatus={quote.whatsAppStatus} />}
         {loading && <LinearProgress />}
         {error && <Alert severity="error">{error}</Alert>}
         {!loading && !error && url && <Box

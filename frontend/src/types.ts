@@ -392,6 +392,7 @@ export interface QuoteItem {
 }
 
 export interface Quote {
+  whatsAppStatus?: QuoteWhatsAppStatus | null;
   status?: string;
   creditApplicationId?: string;
   advisorName?: string;
@@ -448,6 +449,8 @@ export interface Quote {
   notes?: string;
   items: QuoteItem[];
 }
+
+export type QuoteWhatsAppStatus = 'pending' | 'processing' | 'accepted' | 'failed' | 'unconfirmed' | 'skipped';
 
 export interface ColombianIdentityLookup {
   documentNumber: string;

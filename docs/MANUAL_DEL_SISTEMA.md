@@ -392,6 +392,7 @@ Seleccione la sede de la venta y despues la tasa por su nombre. Las tasas dispon
 
 ### Que ocurre al guardar
 
+- Si la empresa tiene habilitado WhatsApp y confirma que el cliente autorizó el envío, el CRM envía un resumen al número indicado después de guardar. En modo de prueba solo acepta el destinatario verificado. Consulte el resultado al abrir la vista previa; la cotización queda guardada aunque WhatsApp no confirme el envío.
 - Se crea o actualiza el cliente con los datos correctos.
 - Se guarda la cotizacion.
 - Se abre una vista previa del PDF en pantalla.

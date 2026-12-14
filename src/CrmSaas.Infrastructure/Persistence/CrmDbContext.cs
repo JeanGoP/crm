@@ -36,6 +36,7 @@ public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options, ITenant
     public DbSet<Promocion> Promociones => Set<Promocion>();
     public DbSet<PromocionPuntoVenta> PromocionesPuntosVenta => Set<PromocionPuntoVenta>();
     public DbSet<Cotizacion> Cotizaciones => Set<Cotizacion>();
+    public DbSet<QuoteWhatsAppMessage> QuoteWhatsAppMessages => Set<QuoteWhatsAppMessage>();
     public DbSet<CotizacionItem> CotizacionItems => Set<CotizacionItem>();
     public DbSet<SolicitudCredito> SolicitudesCredito => Set<SolicitudCredito>();
     public DbSet<ErpCreditExport> ErpCreditExports => Set<ErpCreditExport>();
@@ -86,6 +87,17 @@ public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options, ITenant
         modelBuilder.Entity<Promocion>().ToTable("Promociones");
         modelBuilder.Entity<PromocionPuntoVenta>().ToTable("PromocionesPuntosVenta");
         modelBuilder.Entity<Cotizacion>().ToTable("Cotizaciones");
+        modelBuilder.Entity<QuoteWhatsAppMessage>(entity =>
+        {
+            entity.ToTable("QuoteWhatsAppMessages");
+            entity.Property(x => x.Status).HasMaxLength(20);
+            entity.Property(x => x.SenderId).HasMaxLength(32);
+            entity.Property(x => x.Recipient).HasMaxLength(15);
+            entity.Property(x => x.ProviderMessageId).HasMaxLength(256);
+            entity.HasIndex(x => new { x.EmpresaId, x.QuoteId }).IsUnique();
+            entity.HasIndex(x => new { x.EmpresaId, x.Status, x.ExpiresUtc });
+            entity.HasOne<Cotizacion>().WithMany().HasForeignKey(x => x.QuoteId).OnDelete(DeleteBehavior.Cascade);
+        });
         modelBuilder.Entity<CotizacionItem>().ToTable("CotizacionItems");
         modelBuilder.Entity<SolicitudCredito>().ToTable("SolicitudesCredito");
         modelBuilder.Entity<ErpCreditExport>().ToTable("ErpCreditExports");
@@ -379,6 +391,7 @@ public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options, ITenant
         modelBuilder.Entity<Promocion>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
         modelBuilder.Entity<PromocionPuntoVenta>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
         modelBuilder.Entity<Cotizacion>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
+        modelBuilder.Entity<QuoteWhatsAppMessage>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
         modelBuilder.Entity<CotizacionItem>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
         modelBuilder.Entity<SolicitudCredito>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
         modelBuilder.Entity<ErpCreditExport>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
