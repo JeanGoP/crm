@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Box, Button } from '@mui/material';
-import { uiBorder, uiMint, uiMintBorder, uiPrimary, uiPrimaryDark, uiSurface } from './designTokens';
+import { uiBorder, uiTint, uiTintBorder, uiPrimary, uiPrimaryDark, uiSurface } from './designTokens';
 
 export type DraftSection = { id: string; label: string };
 
@@ -105,14 +105,14 @@ export function QuoteSectionNav({ sections = quoteSections, label = 'Secciones d
             fontSize: { xs: '0.75rem', sm: '0.875rem' },
             whiteSpace: wide ? { xs: 'nowrap', md: 'normal' } : undefined,
             border: '1px solid transparent', color: uiPrimaryDark, textAlign: 'center',
-            '&[aria-current]': { bgcolor: uiMint, borderColor: uiMintBorder },
-            '&:hover': { bgcolor: uiMint },
+            '&[aria-current]': { bgcolor: uiTint, borderColor: uiTintBorder },
+            '&:hover': { bgcolor: uiTint },
             '&.Mui-focusVisible': { outline: `2px solid ${uiPrimary}`, outlineOffset: 1 }
           }}>
           <Box component="span" aria-hidden="true" sx={{
             display: { xs: 'none', sm: 'inline-grid' }, placeItems: 'center',
             width: 20, height: 20, flexShrink: 0, borderRadius: '50%',
-            bgcolor: current === id ? uiPrimary : uiMint, color: current === id ? uiSurface : uiPrimaryDark,
+            bgcolor: current === id ? uiPrimary : uiTint, color: current === id ? uiSurface : uiPrimaryDark,
             fontSize: '.6875rem'
           }}>{index + 1}</Box>
           {sectionLabel}

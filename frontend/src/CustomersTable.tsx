@@ -3,7 +3,7 @@ import { Box, Chip, IconButton, Paper, Stack, Table, TableBody, TableCell, Table
 import Visibility from '@mui/icons-material/Visibility';
 import Edit from '@mui/icons-material/Edit';
 import Delete from '@mui/icons-material/Delete';
-import { uiBorder, uiMint, uiMintBorder, uiMuted, uiPrimary, uiPrimaryDark, uiSoft, uiSurface } from './designTokens';
+import { statusColors, uiBorder, uiTint, uiTintBorder, uiMuted, uiNavy, uiPrimary, uiSoft, uiSurface } from './designTokens';
 import type { Customer } from './types';
 
 const border = uiBorder;
@@ -30,11 +30,11 @@ export function CustomersTable({ rows, total, filtered, onView, onEdit, onDelete
       sx={{ overflowX: 'auto', maxHeight: '65vh', '&:focus-visible': { outline: `2px solid ${uiPrimary}`, outlineOffset: -2 } }}>
       <Table size="small" stickyHeader aria-label="Clientes" sx={{ tableLayout: 'fixed', minWidth: 1662,
         '& th, & td': { borderRight: `1px solid ${border}`, borderBottom: `1px solid ${border}`, px: 1, py: .8, fontSize: 12, lineHeight: 1.4, verticalAlign: 'middle' },
-        '& th': { bgcolor: uiMint, color: uiPrimaryDark, borderBottomColor: uiMintBorder, fontWeight: 700, whiteSpace: 'nowrap' },
+        '& th': { bgcolor: uiTint, color: uiNavy, borderBottomColor: uiTintBorder, fontWeight: 700, whiteSpace: 'nowrap' },
         '& .customer-row:nth-of-type(odd)': { bgcolor: uiSoft },
-        '& .customer-row:hover, & .customer-row:focus-within': { bgcolor: uiMint },
+        '& .customer-row:hover, & .customer-row:focus-within': { bgcolor: uiTint },
         '& .MuiIconButton-root': { border: `1px solid ${border}`, borderRadius: .5, p: .35, bgcolor: uiSurface, color: uiPrimary },
-        '& .MuiIconButton-root:hover': { borderColor: uiMintBorder, bgcolor: uiMint },
+        '& .MuiIconButton-root:hover': { borderColor: uiTintBorder, bgcolor: uiTint },
         '& .MuiSvgIcon-root': { fontSize: 17 },
       }}>
         <TableHead><TableRow>{headers.map(([label, width]) => <TableCell key={label} sx={{ width }}>{label}</TableCell>)}</TableRow></TableHead>
@@ -42,7 +42,7 @@ export function CustomersTable({ rows, total, filtered, onView, onEdit, onDelete
           {visible.map(customer => {
             const label = customer.name || [customer.firstNames, customer.lastNames].filter(Boolean).join(' ');
             const status = ['-', 'Activo', 'Inactivo', 'Suspendido'][customer.status] || '-';
-            const color = customer.status === 1 ? uiPrimary : customer.status === 3 ? '#92400e' : uiMuted;
+            const color = customer.status === 1 ? statusColors.success.fg : customer.status === 3 ? statusColors.warning.fg : uiMuted;
             return <TableRow key={customer.id} className="customer-row">
               <TableCell><Stack direction="row" spacing={.5}>
                 <Tooltip title="Ver cliente"><IconButton size="small" aria-label={`Ver cliente ${label}`} onClick={() => onView(customer)}><Visibility /></IconButton></Tooltip>
@@ -50,7 +50,7 @@ export function CustomersTable({ rows, total, filtered, onView, onEdit, onDelete
                 {onDelete && <Tooltip title="Eliminar cliente"><IconButton size="small" aria-label={`Eliminar cliente ${label}`} onClick={() => onDelete(customer)}><Delete /></IconButton></Tooltip>}
               </Stack></TableCell>
               <TableCell><Chip size="small" label={status} sx={{ height: 22, borderRadius: .5, fontSize: 11, fontWeight: 700,
-                bgcolor: customer.status === 1 ? uiMint : customer.status === 3 ? '#fff4e5' : uiSoft, color, borderLeft: `4px solid ${color}` }} /></TableCell>
+                bgcolor: customer.status === 1 ? statusColors.success.bg : customer.status === 3 ? statusColors.warning.bg : uiSoft, color, borderLeft: `4px solid ${color}` }} /></TableCell>
               <TableCell><CellText value={customer.identificationNumber} /></TableCell>
               <TableCell><CellText value={customer.firstName || customer.firstNames || customer.name} /></TableCell>
               <TableCell><CellText value={customer.middleName} /></TableCell>

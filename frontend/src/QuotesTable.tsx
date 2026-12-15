@@ -5,7 +5,7 @@ import Phone from '@mui/icons-material/Phone';
 import Visibility from '@mui/icons-material/Visibility';
 import AutoAwesome from '@mui/icons-material/AutoAwesome';
 import ChevronRight from '@mui/icons-material/ChevronRight';
-import { uiBorder, uiMint, uiMintBorder, uiPage, uiPrimary, uiPrimaryDark, uiSoft, uiSurface } from './designTokens';
+import { statusColors, uiBorder, uiNavy, uiTint, uiTintBorder, uiPage, uiPrimary, uiPrimaryDark, uiSoft, uiSurface } from './designTokens';
 import type { Quote } from './types';
 import { useNavigate } from 'react-router-dom';
 
@@ -19,11 +19,11 @@ const customerName = (q: Quote) => [q.customerFirstName ? [q.customerFirstName, 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const border = uiBorder;
 const statusTone = (status: string) => {
-  if (status === 'Aprobada' || status === 'Entregada') return { background: uiMint, color: uiPrimary };
-  if (status === 'Rechazada' || status === 'Desistida') return { background: '#fdecec', color: '#b42318' };
-  if (status === 'En estudio' || status === 'Documentos recibidos') return { background: '#e8f4f8', color: '#17647b' };
-  if (status === 'Documentos pendientes') return { background: '#fff3e5', color: '#9a5700' };
-  return { background: uiSoft, color: uiPrimaryDark };
+  const tone = status === 'Aprobada' || status === 'Entregada' ? 'success'
+    : status === 'Rechazada' || status === 'Desistida' ? 'error'
+    : status === 'En estudio' || status === 'Documentos recibidos' ? 'info'
+    : status === 'Documentos pendientes' ? 'warning' : 'default';
+  return { background: statusColors[tone].bg, color: statusColors[tone].fg };
 };
 
 function CellText({ value }: { value: string }) {
@@ -78,12 +78,12 @@ export function QuotesTable({ rows, onPreview, onAnalyze, onFollowUp, currentUse
       sx={{ overflowX: 'auto', maxHeight: '65vh', '&:focus-visible': { outline: `2px solid ${uiPrimary}`, outlineOffset: -2 } }}>
       <Table size="small" stickyHeader aria-label="Cotizaciones" sx={{ tableLayout: 'fixed', minWidth: showTeam ? 1665 : 1475,
         '& th, & td': { borderRight: `1px solid ${border}`, borderBottom: `1px solid ${border}`, px: 1, py: .55, fontSize: 12, lineHeight: 1.4, verticalAlign: 'middle' },
-        '& th': { bgcolor: uiMint, color: uiPrimaryDark, borderBottomColor: uiMintBorder, fontWeight: 700, whiteSpace: 'nowrap' },
+        '& th': { bgcolor: uiTint, color: uiNavy, borderBottomColor: uiTintBorder, fontWeight: 700, whiteSpace: 'nowrap' },
         '& .quote-row:nth-of-type(4n + 1)': { bgcolor: uiSoft },
-        '& .quote-row:hover, & .quote-row:focus-within': { bgcolor: uiMint },
-        '& .quote-row[data-expanded]': { bgcolor: uiMint },
+        '& .quote-row:hover, & .quote-row:focus-within': { bgcolor: uiTint },
+        '& .quote-row[data-expanded]': { bgcolor: uiTint },
         '& .MuiIconButton-root': { border: `1px solid ${border}`, borderRadius: .5, p: .35, bgcolor: uiSurface, color: uiPrimary },
-        '& .MuiIconButton-root:hover': { borderColor: uiMintBorder, bgcolor: uiMint },
+        '& .MuiIconButton-root:hover': { borderColor: uiTintBorder, bgcolor: uiTint },
         '& .MuiSvgIcon-root': { fontSize: 17 },
       }}>
         <TableHead><TableRow>{headers.map(([label, width]) => <TableCell key={label} sx={{ width }}>{label}</TableCell>)}</TableRow></TableHead>
@@ -110,7 +110,7 @@ export function QuotesTable({ rows, onPreview, onAnalyze, onFollowUp, currentUse
                 <TableCell><CellText value={customerName(q)} /></TableCell>
                 <TableCell><CellText value={q.identificationNumber || '-'} /></TableCell>
                 <TableCell><Chip size="small" label={cash ? 'Contado' : 'Crédito'} sx={{ height: 22, borderRadius: .5, fontSize: 11, fontWeight: 700,
-                  bgcolor: cash ? uiMint : uiSoft, color: cash ? uiPrimary : uiPrimaryDark, borderLeft: '4px solid', borderLeftColor: cash ? uiPrimary : uiPrimaryDark }} /></TableCell>
+                  bgcolor: cash ? uiTint : uiSoft, color: cash ? uiPrimary : uiPrimaryDark, borderLeft: '4px solid', borderLeftColor: cash ? uiPrimary : uiPrimaryDark }} /></TableCell>
                 <TableCell><Chip size="small" label={q.status || 'Cotizada'} sx={{ height: 22, borderRadius: .5, fontSize: 11, fontWeight: 700,
                   bgcolor: statusTone(q.status || 'Cotizada').background, color: statusTone(q.status || 'Cotizada').color,
                   borderLeft: '4px solid', borderLeftColor: statusTone(q.status || 'Cotizada').color }} /></TableCell>
@@ -119,7 +119,7 @@ export function QuotesTable({ rows, onPreview, onAnalyze, onFollowUp, currentUse
                     <Tooltip title={`${q.nextAction || 'Abrir solicitud'}${q.nextActionAt ? ` · ${date(q.nextActionAt)}` : ''}`}>
                       <Button size="small" variant="outlined" sx={{ minWidth: 0, height: 25, px: 1, py: 0, flexShrink: 0, borderRadius: 1.5,
                         fontSize: 10.5, fontWeight: 800, lineHeight: 1, textTransform: 'none', whiteSpace: 'nowrap',
-                        bgcolor: uiSoft, borderColor: uiMintBorder, '&:hover': { bgcolor: uiMint, borderColor: uiPrimary } }} onClick={() => navigate(processUrl)}>
+                        bgcolor: uiSoft, borderColor: uiTintBorder, '&:hover': { bgcolor: uiTint, borderColor: uiPrimary } }} onClick={() => navigate(processUrl)}>
                         {q.creditApplicationId ? finished ? 'Ver expediente' : 'Continuar trámite' : 'Iniciar solicitud'}
                       </Button>
                     </Tooltip>

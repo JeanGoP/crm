@@ -54,7 +54,7 @@ import { CommercialReportsPdfPage } from './CommercialReportsPdfPage';
 import { QuoteDraftPage, type DraftPageConfig } from './QuoteDraftPage';
 import { RecordFormPage, RecordFormSection, useRecordForm } from './RecordFormPage';
 import { PageHeader as Header } from './PageHeader';
-import { uiAccent, uiBorder, uiCardShadow, uiForest, uiHeroGradient, uiHeroText, uiInk, uiMint, uiMintBorder, uiMuted, uiPage, uiPrimary, uiPrimaryDark, uiSoft, uiSurface } from './designTokens';
+import { statusColors, uiAccent, uiBorder, uiCardShadow, uiCssVariables, uiHeroGradient, uiHeroText, uiInk, uiInputBorder, uiMuted, uiNavy, uiNavyDeep, uiNavyLight, uiPage, uiPrimary, uiPrimaryDark, uiSoft, uiSurface, uiTint, uiTintBorder } from './designTokens';
 import { useAuthStore } from './store';
 import { Activity, ColombianIdentityLookup, CollectionOrder, CommercialInventory, CommercialInventorySummary, CommercialReports, Company, CreditApplication, CreditCoDebtor, CreditDocument, Customer, Customer360, CustomerAiAnalysis, CustomerTimelineItem, Dashboard, Deal, DealStage, ErpIntegrationState, ExternalInventoryItem, ExternalInventoryWarehouse, FinancialSettings, Lead, LoginAccessReport, MotorcycleDelivery, Procedure, Product, ProductCategory, ProductPhoto, Promotion, Quote, QuoteChargeConcept, QuoteSalesPoint, QuoteSimulationResult, SalesPoint, SalesPointRate, User } from './types';
 
@@ -70,13 +70,15 @@ const deliveryPhotoMaxBytes = 1_000_000;
 const theme = createTheme({
   palette: {
     mode: 'light',
-    primary: { main: uiPrimary, dark: uiPrimaryDark, light: '#338370', contrastText: '#fff' },
-    secondary: { main: uiAccent, dark: '#d78c0a', contrastText: uiForest },
+    primary: { main: uiPrimary, dark: uiPrimaryDark, contrastText: uiSurface },
+    secondary: { main: uiNavy, dark: uiNavyDeep, light: uiNavyLight, contrastText: uiSurface },
     background: { default: uiPage, paper: uiSurface },
     text: { primary: uiInk, secondary: uiMuted },
     divider: uiBorder,
-    success: { main: '#15803d' },
-    warning: { main: '#b45309' }
+    info: { main: statusColors.info.fg },
+    success: { main: statusColors.success.fg },
+    warning: { main: statusColors.warning.fg },
+    error: { main: statusColors.error.fg }
   },
   shape: { borderRadius: 8 },
   typography: {
@@ -87,6 +89,7 @@ const theme = createTheme({
     h6: { letterSpacing: 0 }
   },
   components: {
+    MuiCssBaseline: { styleOverrides: { ':root': uiCssVariables } },
     MuiButtonBase: {
       styleOverrides: { root: { '&.Mui-focusVisible': { outline: `2px solid ${uiPrimary}`, outlineOffset: 2 } } }
     },
@@ -119,10 +122,10 @@ const theme = createTheme({
           lineHeight: 1.15
         },
         containedPrimary: {
-          boxShadow: '0 2px 6px rgba(11, 46, 40, .16)'
+          boxShadow: `0 2px 6px ${alpha(uiNavyDeep, .16)}`
         },
         outlined: {
-          backgroundColor: '#fff',
+          backgroundColor: uiSurface,
           '&:hover': { backgroundColor: uiSoft }
         }
       }
@@ -132,8 +135,8 @@ const theme = createTheme({
       styleOverrides: {
         root: { backgroundColor: uiSurface, borderRadius: 8,
           transition: 'box-shadow .16s ease',
-          '& .MuiOutlinedInput-notchedOutline': { borderColor: '#b6c9be' },
-          '&:hover:not(.Mui-error, .Mui-disabled) .MuiOutlinedInput-notchedOutline': { borderColor: '#719987' },
+          '&:not(.Mui-error, .Mui-disabled) .MuiOutlinedInput-notchedOutline': { borderColor: uiInputBorder },
+          '&:hover:not(.Mui-error, .Mui-disabled) .MuiOutlinedInput-notchedOutline': { borderColor: uiNavyLight },
           '&.Mui-focused:not(.Mui-error)': { boxShadow: `0 0 0 3px ${alpha(uiPrimary, .13)}` },
           '&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline': { borderColor: uiPrimary }
         }
@@ -148,8 +151,8 @@ const theme = createTheme({
           fontSize: 13.5
         },
         head: {
-          color: uiPrimaryDark,
-          backgroundColor: uiMint,
+          color: uiNavy,
+          backgroundColor: uiTint,
           fontSize: 12,
           fontWeight: 750
         }
@@ -159,7 +162,7 @@ const theme = createTheme({
       styleOverrides: {
         paper: {
           borderRadius: 14,
-          boxShadow: '0 20px 70px rgba(11, 46, 40, .22)',
+          boxShadow: `0 20px 70px ${alpha(uiNavyDeep, .22)}`,
           border: `1px solid ${uiBorder}`,
           maxHeight: 'calc(100dvh - 32px)'
         },
@@ -401,7 +404,7 @@ function Layout() {
     px: 1.35,
     py: 1,
     minHeight: 42,
-    color: uiMuted,
+    color: uiHeroText,
     borderRadius: 2,
     fontWeight: 800,
     fontSize: 13.5,
@@ -410,12 +413,13 @@ function Layout() {
     ...(active ? {
       bgcolor: uiPrimary,
       color: '#fff',
-      boxShadow: 'inset 3px 0 0 #f2ba52'
+      boxShadow: `inset 3px 0 0 ${uiAccent}`
     } : {}),
     '&:hover': {
-      bgcolor: active ? uiPrimaryDark : uiMint,
-      color: active ? '#fff' : uiPrimary
-    }
+      bgcolor: active ? uiPrimaryDark : uiNavyLight,
+      color: uiSurface
+    },
+    '&.Mui-focusVisible': { outlineColor: uiAccent }
   });
   const navGroupSx = (active = false) => ({
     justifyContent: 'flex-start',
@@ -424,25 +428,26 @@ function Layout() {
     py: .95,
     minHeight: 40,
     borderRadius: 2,
-    color: active ? uiPrimaryDark : uiInk,
-    bgcolor: active ? uiMint : 'transparent',
-    border: `1px solid ${active ? uiMintBorder : 'transparent'}`,
+    color: uiSurface,
+    bgcolor: active ? alpha(uiSurface, .10) : 'transparent',
+    border: `1px solid ${active ? alpha(uiSurface, .20) : 'transparent'}`,
     fontWeight: 900,
     textAlign: 'left',
     '& .MuiButton-startIcon': { color: 'inherit', minWidth: 26 },
     '& .MuiButton-endIcon': { ml: 'auto', color: 'inherit' },
-    '&:hover': { bgcolor: uiMint, color: uiPrimaryDark }
+    '&:hover': { bgcolor: uiNavyLight },
+    '&.Mui-focusVisible': { outlineColor: uiAccent }
   });
   const drawerContent = <>
     <Toolbar sx={{ px: 2, minHeight: 92 }}>
-      <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0, width: '100%', p: 1.25, borderRadius: 2, background: uiHeroGradient }}>
+      <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0, width: '100%', p: 1.25, borderRadius: 2, bgcolor: alpha(uiSurface, .07) }}>
         <Box sx={{
           width: 42,
           height: 42,
           borderRadius: 2.2,
           display: 'grid',
           placeItems: 'center',
-          bgcolor: 'rgba(255,255,255,.13)',
+          bgcolor: uiPrimary,
           border: '1px solid rgba(255,255,255,.20)',
           color: '#fff',
           fontWeight: 900,
@@ -454,7 +459,7 @@ function Layout() {
         </Box>
       </Stack>
     </Toolbar>
-    <Divider />
+    <Divider sx={{ borderColor: alpha(uiSurface, .16) }} />
     <Stack component="nav" aria-label="Menú principal" sx={{ px: 1.1, py: 1.35, flex: 1, overflowY: 'auto' }}>
       {visibleNavGroups.map((group) => {
         const active = isNavGroupActive(group, location.pathname);
@@ -469,13 +474,13 @@ function Layout() {
           >
             {group.label}
           </Button>
-          {open && <Stack sx={{ mt: .25, ml: 1.1, pl: .9, borderLeft: `1px solid ${active ? uiMintBorder : uiBorder}` }}>
+          {open && <Stack sx={{ mt: .25, ml: 1.1, pl: .9, borderLeft: `1px solid ${alpha(uiSurface, active ? .28 : .15)}` }}>
             {group.items.map((item) => {
               const itemActive = isNavItemActive(item, location.pathname);
               return item.locked ? (
                 <Tooltip key={item.to} title="Disponible en la siguiente fase de la demostracion" placement="right">
                   <span>
-                    <Button disabled startIcon={item.icon} sx={{ ...navButtonSx(false), opacity: .42, color: '#94a3b8' }}>
+                    <Button disabled startIcon={item.icon} sx={{ ...navButtonSx(false), '&.Mui-disabled': { color: alpha(uiHeroText, .55) } }}>
                       {item.label}
                     </Button>
                   </span>
@@ -490,10 +495,10 @@ function Layout() {
         </Box>;
       })}
     </Stack>
-    <Box sx={{ m: 1.5, p: 1.5, borderRadius: 2, bgcolor: uiSoft, border: `1px solid ${uiBorder}` }}>
-      <Typography variant="caption" color="text.secondary">Sesión activa</Typography>
+    <Box sx={{ m: 1.5, p: 1.5, borderRadius: 2, bgcolor: alpha(uiSurface, .08), border: `1px solid ${alpha(uiSurface, .16)}` }}>
+      <Typography variant="caption" color={uiHeroText}>Sesión activa</Typography>
       <Typography fontWeight={800} fontSize={13} noWrap>{user?.fullName || user?.email || 'Usuario'}</Typography>
-      <Typography color="text.secondary" fontSize={12} noWrap>{user?.roles.join(', ')}</Typography>
+      <Typography color={uiHeroText} fontSize={12} noWrap>{user?.roles.join(', ')}</Typography>
     </Box>
   </>;
   return (
@@ -503,7 +508,7 @@ function Layout() {
         open={isDesktop || mobileOpen}
         onClose={closeMobileNav}
         ModalProps={{ keepMounted: true }}
-        PaperProps={{ sx: { width: { xs: 'min(88vw, 272px)', md: drawerWidth }, borderRadius: 0, borderRight: `1px solid ${uiBorder}`, bgcolor: uiSurface, color: uiInk } }}
+        PaperProps={{ sx: { width: { xs: 'min(88vw, 272px)', md: drawerWidth }, borderRadius: 0, borderRight: `1px solid ${uiNavyDeep}`, bgcolor: uiNavy, color: uiSurface } }}
       >
         {drawerContent}
       </Drawer>
@@ -564,7 +569,7 @@ function Layout() {
               onChange={(event) => setModuleSearch(event.target.value)} autoComplete="off" />
             <Stack sx={{ mt: 1.5 }}>
               {moduleMatches.map((item) => <Button key={item.to} type="button" variant="text" startIcon={item.icon}
-                onClick={() => goToModule(item.to)} sx={{ justifyContent: 'flex-start', color: uiInk, textAlign: 'left', px: 1.25, py: 1, '&:hover': { bgcolor: uiMint } }}>
+                onClick={() => goToModule(item.to)} sx={{ justifyContent: 'flex-start', color: uiInk, textAlign: 'left', px: 1.25, py: 1, '&:hover': { bgcolor: uiTint } }}>
                 <Box><Typography fontSize={14} fontWeight={750}>{item.label}</Typography><Typography fontSize={12} color="text.secondary">{item.group}</Typography></Box>
               </Button>)}
               {!moduleMatches.length && <Typography color="text.secondary" sx={{ p: 1 }} role="status">No encontramos módulos con ese nombre.</Typography>}
@@ -619,16 +624,16 @@ function LoginPage() {
         <div className="loginBackdropSurface">
           <svg className="loginMosaic" viewBox="0 0 500 500" focusable="false">
             <defs>
-              <linearGradient id="loginMosaicMint" x2=".85" y2="1">
-                <stop stopColor="#abefcb" stopOpacity=".48" />
-                <stop offset="1" stopColor="#59c9a5" stopOpacity=".18" />
+              <linearGradient id="loginMosaicBlue" x2=".85" y2="1">
+                <stop stopColor={uiHeroText} stopOpacity=".48" />
+                <stop offset="1" stopColor={uiHeroText} stopOpacity=".14" />
               </linearGradient>
-              <linearGradient id="loginMosaicAmber" x2="1" y2="1">
-                <stop stopColor="#ffd276" />
-                <stop offset="1" stopColor="#f59e0b" />
+              <linearGradient id="loginMosaicAccent" x2="1" y2="1">
+                <stop stopColor={uiAccent} />
+                <stop offset="1" stopColor={uiAccent} stopOpacity=".8" />
               </linearGradient>
             </defs>
-            <g fill="none" stroke="#b4efcc" strokeWidth="1.4">
+            <g fill="none" stroke={uiHeroText} strokeWidth="1.4">
               <rect x="291" y="27" width="66" height="66" rx="15" opacity=".32" />
               <rect x="377" y="199" width="66" height="66" rx="15" opacity=".31" />
               <rect x="205" y="113" width="66" height="66" rx="15" opacity=".24" />
@@ -636,7 +641,7 @@ function LoginPage() {
               <rect x="205" y="371" width="66" height="66" rx="15" opacity=".17" />
               <rect x="33" y="371" width="66" height="66" rx="15" opacity=".14" />
             </g>
-            <g fill="url(#loginMosaicMint)">
+            <g fill="url(#loginMosaicBlue)">
               <rect x="377" y="113" width="66" height="66" rx="15" />
               <rect x="291" y="113" width="66" height="66" rx="15" opacity=".72" />
               <rect x="291" y="199" width="66" height="66" rx="15" opacity=".85" />
@@ -644,8 +649,8 @@ function LoginPage() {
               <rect x="205" y="285" width="66" height="66" rx="15" opacity=".58" />
               <rect x="119" y="371" width="66" height="66" rx="15" opacity=".49" />
             </g>
-            <rect x="377" y="27" width="66" height="66" rx="15" fill="url(#loginMosaicAmber)" />
-            <path d="M397 72l23-23m-16 0h16v16" fill="none" stroke="#3b300f" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            <rect x="377" y="27" width="66" height="66" rx="15" fill="url(#loginMosaicAccent)" />
+            <path d="M397 72l23-23m-16 0h16v16" fill="none" stroke={uiNavyDeep} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
       </div>
@@ -742,7 +747,7 @@ function DashboardPage() {
           ['Entregadas', data?.funnel?.delivered ?? 0, '/solicitudes-credito']
         ] as [string, number, string][]).map(([label, value, url], index) => <Button key={label} variant="outlined" onClick={() => navigate(url)}
           sx={{ flex: 1, minWidth: 0, display: 'block', textAlign: 'left', p: 1.5, borderColor: uiBorder,
-            borderTop: '4px solid', borderTopColor: index === 4 ? '#0f766e' : index === 3 ? '#3b8c82' : uiPrimary,
+            borderTop: '4px solid', borderTopColor: index === 4 ? uiPrimary : index === 3 ? uiNavyLight : uiNavy,
             color: 'text.primary', textTransform: 'none' }}>
           <Typography fontSize={12} color="text.secondary" fontWeight={800}>{label}</Typography>
           <Typography fontSize={22} fontWeight={900}>{value}</Typography>
@@ -843,7 +848,7 @@ function DashboardPage() {
             <Button variant="outlined" size="small" onClick={() => navigate('/actividades')}>Ver agenda</Button>
           </Stack>
           {data?.recentActivities?.length ? data.recentActivities.map((a) => <Stack key={`${a.title}${a.scheduledAt}`} direction="row" gap={1.25} sx={{ py: 1.1, borderBottom: '1px solid #edf1f5', '&:last-of-type': { borderBottom: 0 } }}>
-            <Box sx={{ width: 10, mt: .8, flexShrink: 0, height: 10, borderRadius: '50%', bgcolor: a.status === 3 ? '#16a34a' : a.status === 4 ? '#94a3b8' : '#f59e0b' }} />
+            <Box sx={{ width: 10, mt: .8, flexShrink: 0, height: 10, borderRadius: '50%', bgcolor: a.status === 3 ? statusColors.success.fg : a.status === 4 ? uiMuted : statusColors.warning.fg }} />
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Typography fontWeight={800} sx={{ overflowWrap: 'anywhere' }}>{a.title}</Typography>
               <Typography color="text.secondary" fontSize={13}>{activityStatus(a.status)} - {new Date(a.scheduledAt).toLocaleString()}</Typography>
@@ -856,7 +861,7 @@ function DashboardPage() {
 }
 
 function DashboardMiniStat({ label, value, light = false, tone = 'default' }: { label: string; value: ReactNode; light?: boolean; tone?: 'success' | 'warning' | 'error' | 'default' }) {
-  const toneColor = tone === 'error' ? '#dc2626' : tone === 'success' ? '#16a34a' : tone === 'warning' ? '#f59e0b' : uiPrimary;
+  const toneColor = tone === 'error' || tone === 'success' || tone === 'warning' ? statusColors[tone].fg : uiNavy;
   return <Box sx={{
     p: 1.5,
     minHeight: 86,
@@ -1054,7 +1059,7 @@ function Customer360Page() {
       sx={{
         overflow: 'hidden',
         border: 'none',
-        bgcolor: uiForest,
+        bgcolor: uiNavyDeep,
         color: '#fff',
         background: uiHeroGradient,
         boxShadow: uiCardShadow
@@ -1087,12 +1092,12 @@ function Customer360Page() {
               <Stack direction="row" spacing={1.2} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
                 <Typography color="rgba(255,255,255,.78)" fontWeight={800}>{identificationLabel(customer.identificationType ?? 1)} {customer.identificationNumber || 'sin identificacion'}</Typography>
                 {customer.city && <Chip size="small" label={customer.city} sx={{ bgcolor: 'rgba(255,255,255,.14)', color: '#fff', border: '1px solid rgba(255,255,255,.20)' }} />}
-                {customer.tags?.split(',').map((tag) => tag.trim()).filter(Boolean).slice(0, 4).map((tag) => <Chip key={tag} size="small" label={tag} sx={{ bgcolor: 'rgba(245,158,11,.22)', color: '#fff', border: '1px solid rgba(245,158,11,.35)' }} />)}
+                {customer.tags?.split(',').map((tag) => tag.trim()).filter(Boolean).slice(0, 4).map((tag) => <Chip key={tag} size="small" label={tag} sx={{ bgcolor: alpha(uiHeroText, .14), color: uiSurface, border: `1px solid ${alpha(uiHeroText, .30)}` }} />)}
               </Stack>
             </Box>
           </Stack>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }} sx={{ flexShrink: 0 }}>
-            {customer.phone && <Button variant="contained" color="secondary" startIcon={<WhatsApp />} href={whatsappUrl(customer.phone)} target="_blank" rel="noreferrer">WhatsApp</Button>}
+            {customer.phone && <Button variant="contained" startIcon={<WhatsApp />} href={whatsappUrl(customer.phone)} target="_blank" rel="noreferrer">WhatsApp</Button>}
             {customer.email && <Button variant="outlined" href={`mailto:${customer.email}`} sx={{ color: '#fff', borderColor: 'rgba(255,255,255,.42)', '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,.08)' } }}>Email</Button>}
             <Button variant="contained" startIcon={<AddTask />} onClick={() => setActivityForm({ open: true, item: { ...emptyActivity, title: `Seguimiento: ${customer.name}`, customerId: customer.id } as Activity })} sx={{ bgcolor: '#fff', color: uiPrimary, '&:hover': { bgcolor: '#eef6f7' } }}>Nuevo seguimiento</Button>
           </Stack>
@@ -1230,9 +1235,9 @@ function Customer360SectionHeader({ title, subtitle, action }: { title: string; 
 
 function Customer360ListItem({ title, description, meta, tone = 'default' }: { title: string; description: string; meta: string; tone?: 'success' | 'warning' | 'error' | 'default' }) {
   const colors = {
-    success: '#16a34a',
-    warning: '#f59e0b',
-    error: '#dc2626',
+    success: statusColors.success.fg,
+    warning: statusColors.warning.fg,
+    error: statusColors.error.fg,
     default: uiPrimary
   }[tone];
   return <Box sx={{ py: 1.15, borderBottom: `1px solid ${uiBorder}`, '&:last-of-type': { borderBottom: 0 } }}>
@@ -1774,7 +1779,7 @@ function NewQuotePage() {
 type CreditWorkflowColumnId = 'initial' | 'bureau' | 'created' | 'documents' | 'approval' | 'signatures' | 'final-review' | 'welcome' | 'closed';
 
 const creditWorkflowColumns: Array<{ id: CreditWorkflowColumnId; step: string; title: string; color: string; description: string }> = [
-  { id: 'created', step: '1', title: 'Solicitud creada', color: '#0f766e', description: 'Pendiente de verificaciones' },
+  { id: 'created', step: '1', title: 'Solicitud creada', color: uiNavy, description: 'Pendiente de verificaciones' },
   { id: 'initial', step: '2', title: 'SIMIT y RUNT', color: '#0369a1', description: 'Consultas e identidad' },
   { id: 'bureau', step: '3', title: 'Datacrédito', color: '#7c3aed', description: 'Cliente y codeudor' },
   { id: 'documents', step: '4', title: 'Soportes', color: '#b45309', description: 'Carga y correcciones' },
@@ -1912,7 +1917,7 @@ function CreditWorkflowBoardPage() {
                     <Typography color="text.secondary" fontSize={11}>{column.description}</Typography>
                   </Box>
                 </Stack>
-                <Chip size="small" label={cards.length} sx={{ bgcolor: uiMint, color: uiPrimaryDark }} />
+                <Chip size="small" label={cards.length} sx={{ bgcolor: uiTint, color: uiPrimaryDark }} />
               </Stack>
             </Box>
             <Stack spacing={1} sx={{ p: 1, maxHeight: { xs: 'none', sm: 440 }, minHeight: { xs: 'auto', sm: 145 }, overflowY: 'auto' }}>
@@ -1932,7 +1937,7 @@ function CreditWorkflowBoardPage() {
                         <Typography color="text.secondary" fontSize={11.5} sx={{ mt: .25 }}>{application.productName}</Typography>
                       </Box>
                       <Stack direction="row" gap={.5} flexWrap="wrap" useFlexGap>
-                        <StatusChip label={creditStatus(application.status)} tone={creditTone(application.status)} flash={flashingStatuses.has(application.id)} />
+                        <CreditStatusChip application={application} flash={flashingStatuses.has(application.id)} />
                         {pending > 0 && <Chip size="small" color="warning" variant="outlined" label="Documentación por confirmar" />}
                         {column.id === 'welcome' && application.welcomeCompleted && <Chip size="small" color="success" label="Finalizado" />}
                       </Stack>
@@ -2306,7 +2311,7 @@ function CreditApplicationsPage() {
           <Actions onAi={() => analyzeCustomer(r.customerId, r.mobile)} onEdit={canEditCreditApplication(r, canManagePostApproval) ? () => editApplication(r) : undefined} />
         </Stack>,
         r.number,
-        <StatusChip label={creditStatus(r.status)} tone={creditTone(r.status)} flash={flashingStatuses.has(r.id)} />,
+        <CreditStatusChip application={r} flash={flashingStatuses.has(r.id)} />,
         r.customerName,
         r.sellerName || r.formDetails?.advisor || '—',
         r.salesPointName || r.formDetails?.salesPoint || '—',
@@ -2328,8 +2333,7 @@ function CreditApplicationPendingSummary({ application, compact = false }: { app
 
   const pendingDocuments = application.documentationCompleted ? 0 : 1;
   const rejectedDocuments = application.documents.filter((document) => document.status === 4).length;
-  const returned = application.status === 2 && Boolean(application.returnedAt) &&
-    (!application.documentationCompletedAt || new Date(application.returnedAt!).getTime() > new Date(application.documentationCompletedAt).getTime());
+  const returned = isCreditReturned(application);
   const step0Ready = application.runtChecked && application.simitChecked && application.identityValidated;
   const items = [
     pendingDocuments > 0 ? `${pendingDocuments} doc. pendientes` : 'Docs ok',
@@ -2340,7 +2344,7 @@ function CreditApplicationPendingSummary({ application, compact = false }: { app
   ].filter(Boolean);
 
   return <Stack direction="row" gap={.5} flexWrap="wrap" useFlexGap>
-    {returned && <Chip size="small" color="error" label="Devuelta al vendedor" />}
+    {returned && <StatusChip label="Devuelta al vendedor" tone="returned" />}
     {rejectedDocuments > 0 && <Chip size="small" color="error" variant="outlined" label={`${rejectedDocuments} documento${rejectedDocuments === 1 ? '' : 's'} por corregir`} />}
     <Chip size="small" color={application.documentationCompleted ? "success" : "warning"} label={application.documentationCompleted ? "Documentación completa" : "Documentación por confirmar"} />
     <Chip size="small" color={step0Ready ? 'success' : 'warning'} variant={step0Ready ? 'filled' : 'outlined'} label={compact ? (step0Ready ? 'Inicial ok' : 'Inicial') : (step0Ready ? 'Validacion inicial lista' : 'Validacion inicial pendiente')} />
@@ -2399,8 +2403,7 @@ function CreditApplicationManagementPage({
     application.identityValidated && application.creditBureauClientChecked &&
     (!application.coDebtorName || application.creditBureauCoDebtorChecked) &&
     !application.documents.some((document) => document.status === 4);
-  const returned = application.status === 2 && Boolean(application.returnedAt) &&
-    (!application.documentationCompletedAt || new Date(application.returnedAt!).getTime() > new Date(application.documentationCompletedAt).getTime());
+  const returned = isCreditReturned(application);
   const rejectedDocuments = application.documents.filter((document) => document.status === 4);
   const openReturn = () => { setReturnReason(''); setReturnOpen(true); };
   const saveReturn = async () => {
@@ -2418,7 +2421,7 @@ function CreditApplicationManagementPage({
     <Paper variant="outlined" sx={{ p: 1.5 }}>
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1} alignItems={{ xs: 'flex-start', sm: 'center' }}>
         <Typography variant="body2" color="text.secondary">Vendedor: {application.sellerName || application.formDetails?.advisor || 'Sin asignar'} · Punto de venta: {application.salesPointName || application.formDetails?.salesPoint || 'Sin asignar'}</Typography>
-        <StatusChip label={creditStatus(application.status)} tone={creditTone(application.status)} />
+        <CreditStatusChip application={application} />
       </Stack>
     </Paper>
     <Paper variant="outlined" sx={{ minWidth: 0 }}>
@@ -2428,7 +2431,7 @@ function CreditApplicationManagementPage({
         </Tabs>
       </Box>
       <Box id="credit-management-panel" role="tabpanel" aria-labelledby={`credit-management-tab-${activeTab}`} sx={{ p: { xs: 1.5, sm: 2.5 } }}>
-        {returned && <Alert severity="warning" sx={{ mb: 2 }}>
+        {returned && <Alert severity="warning" sx={{ mb: 2, bgcolor: statusColors.returned.bg, color: statusColors.returned.fg, '& .MuiAlert-icon': { color: 'inherit' } }}>
           <Typography fontWeight={800}>Solicitud devuelta para corrección</Typography>
           <Typography>{application.returnReason}</Typography>
           {application.returnedAt && <Typography variant="caption">{application.returnedBy || 'Equipo de crédito'} · {new Date(application.returnedAt).toLocaleString()}</Typography>}
@@ -6675,7 +6678,7 @@ function EntityTable({ headers, rows, empty, compact = false }: { headers: strin
         tableLayout: 'fixed',
         borderCollapse: 'separate',
         borderSpacing: 0,
-        '& .MuiTableHead-root .MuiTableCell-root': { fontSize: compact ? 11.5 : 12, bgcolor: uiMint, color: uiPrimaryDark },
+        '& .MuiTableHead-root .MuiTableCell-root': { fontSize: compact ? 11.5 : 12, bgcolor: uiTint, color: uiNavy },
         ...(compact ? {
           '& .MuiTableCell-root': { borderColor: uiBorder, fontSize: 12.25 },
           '& .MuiChip-root': { height: 22, fontSize: 11.25 },
@@ -6689,7 +6692,7 @@ function EntityTable({ headers, rows, empty, compact = false }: { headers: strin
         })
       }}>
         <TableHead><TableRow>{headers.map((h, index) => <TableCell key={h} sx={{ ...tableColumnSx(h, compact), whiteSpace: 'nowrap', fontWeight: 900, py: compact ? .75 : .95, pl: index === 0 ? 2 : undefined }}>{h}</TableCell>)}</TableRow></TableHead>
-        <TableBody>{rows.length ? rows.map((row, i) => <TableRow key={i} sx={{ bgcolor: i % 2 === 0 ? uiSurface : uiSoft, '&:hover, &:focus-within': { bgcolor: uiMint } }}>{row.map((c, j) => <TableCell key={j} sx={{ ...tableColumnSx(headers[j], compact), verticalAlign: 'middle', py: compact ? .55 : .85, pl: j === 0 ? 2 : undefined }}>{c ?? '-'}</TableCell>)}</TableRow>) : <TableRow><TableCell colSpan={headers.length}><EmptyState text={empty} /></TableCell></TableRow>}</TableBody>
+        <TableBody>{rows.length ? rows.map((row, i) => <TableRow key={i} sx={{ bgcolor: i % 2 === 0 ? uiSurface : uiSoft, '&:hover, &:focus-within': { bgcolor: uiTint } }}>{row.map((c, j) => <TableCell key={j} sx={{ ...tableColumnSx(headers[j], compact), verticalAlign: 'middle', py: compact ? .55 : .85, pl: j === 0 ? 2 : undefined }}>{c ?? '-'}</TableCell>)}</TableRow>) : <TableRow><TableCell colSpan={headers.length}><EmptyState text={empty} /></TableCell></TableRow>}</TableBody>
       </Table>
     </TableContainer>
   </Card>;
@@ -6699,7 +6702,7 @@ function ReportTable({ headers, rows, empty }: { headers: string[]; rows: ReactN
   return <TableContainer className="responsiveTableScroll" sx={{ width: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch', border: `1px solid ${uiBorder}`, borderRadius: 2, bgcolor: '#fff', boxShadow: '0 10px 28px rgba(15, 23, 42, .045)' }}>
     <Table size="small" sx={{ minWidth: headers.length > 8 ? 1150 : 560, borderCollapse: 'separate', borderSpacing: 0 }}>
       <TableHead><TableRow>{headers.map((h) => <TableCell key={h} sx={{ whiteSpace: 'nowrap', py: .9 }}>{h}</TableCell>)}</TableRow></TableHead>
-      <TableBody>{rows.length ? rows.map((row, i) => <TableRow key={i} sx={{ bgcolor: i % 2 === 0 ? uiSurface : uiSoft, '&:hover, &:focus-within': { bgcolor: uiMint } }}>{row.map((c, j) => <TableCell key={j} sx={{ verticalAlign: 'top', py: .85 }}>{c ?? '-'}</TableCell>)}</TableRow>) : <TableRow><TableCell colSpan={headers.length}><EmptyState text={empty} /></TableCell></TableRow>}</TableBody>
+      <TableBody>{rows.length ? rows.map((row, i) => <TableRow key={i} sx={{ bgcolor: i % 2 === 0 ? uiSurface : uiSoft, '&:hover, &:focus-within': { bgcolor: uiTint } }}>{row.map((c, j) => <TableCell key={j} sx={{ verticalAlign: 'top', py: .85 }}>{c ?? '-'}</TableCell>)}</TableRow>) : <TableRow><TableCell colSpan={headers.length}><EmptyState text={empty} /></TableCell></TableRow>}</TableBody>
     </Table>
   </TableContainer>;
 }
@@ -6826,7 +6829,7 @@ function Actions({ onView, onEdit, onDelete, onConvert, onDownload, onActivity, 
     bgcolor: '#fff',
     border: `1px solid ${uiBorder}`,
     boxShadow: '0 5px 12px rgba(15, 23, 42, .06)',
-    '&:hover': { bgcolor: uiMint, borderColor: uiMintBorder }
+    '&:hover': { bgcolor: uiTint, borderColor: uiTintBorder }
   };
   return <Stack direction="row" gap={compact ? .45 : .55} sx={{ mt: compact ? .75 : 0, flexWrap: 'wrap', alignItems: 'center' }}>
     {onView && <Tooltip title="Ver cliente 360"><IconButton size="small" onClick={onView} sx={actionSx}><Visibility fontSize="small" /></IconButton></Tooltip>}
@@ -6874,14 +6877,19 @@ function StatusBar({ loading, error }: { loading?: boolean; error?: string }) {
   return <>{loading && <LinearProgress sx={{ borderRadius: 999 }} />}{error && <Alert severity="error">{error}</Alert>}</>;
 }
 
-function StatusChip({ label, tone, flash = false }: { label: string; tone: 'success' | 'warning' | 'error' | 'default'; flash?: boolean }) {
-  const colors = {
-    success: { bg: '#dcfce7', fg: '#166534', border: '#86efac' },
-    warning: { bg: '#fef3c7', fg: '#92400e', border: '#fcd34d' },
-    error: { bg: '#fee2e2', fg: '#991b1b', border: '#fca5a5' },
-    default: { bg: '#f1f5f9', fg: '#475569', border: '#cbd5e1' }
-  }[tone];
+function StatusChip({ label, tone, flash = false }: { label: string; tone: keyof typeof statusColors; flash?: boolean }) {
+  const colors = statusColors[tone];
   return <Chip size="small" label={label} variant="outlined" className={flash ? 'creditStatusFlash' : undefined} sx={{ bgcolor: colors.bg, color: colors.fg, borderColor: colors.border, fontWeight: 900, '& .MuiChip-label': { px: 1 } }} />;
+}
+
+function isCreditReturned({ status, returnedAt, documentationCompletedAt }: CreditApplication) {
+  return status === 2 && Boolean(returnedAt && (!documentationCompletedAt || new Date(returnedAt).getTime() > new Date(documentationCompletedAt).getTime()));
+}
+
+function CreditStatusChip({ application, flash }: { application: CreditApplication; flash?: boolean }) {
+  const returned = isCreditReturned(application);
+  return <StatusChip label={returned ? 'Devuelta al vendedor' : creditStatus(application.status)}
+    tone={returned ? 'returned' : creditTone(application.status)} flash={flash} />;
 }
 
 function useRecentlyChangedCreditStatuses(applications: CreditApplication[], loading: boolean) {
@@ -7351,10 +7359,11 @@ function creditStatus(value: number) {
     9: 'Desistido'
   } as Record<number, string>)[value] ?? 'Cotizado';
 }
-function creditTone(value: number): 'success' | 'warning' | 'error' | 'default' {
+function creditTone(value: number): keyof typeof statusColors {
   if (value === 5 || value === 7) return 'success';
   if (value === 6 || value === 9) return 'error';
-  if (value === 2 || value === 3 || value === 4) return 'warning';
+  if (value === 2) return 'warning';
+  if (value === 3 || value === 4) return 'info';
   return 'default';
 }
 function documentStatus(value: number) { return ['-', 'Pendiente', 'Recibido', 'Validado', 'Rechazado'][value] ?? 'Pendiente'; }

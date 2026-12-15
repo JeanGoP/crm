@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Box, InputAdornment, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip } from '@mui/material';
 import Search from '@mui/icons-material/Search';
-import { uiBorder, uiMint, uiMintBorder, uiPrimary, uiPrimaryDark, uiSoft, uiSurface } from './designTokens';
+import { uiBorder, uiNavy, uiTint, uiTintBorder, uiPrimary, uiSoft, uiSurface } from './designTokens';
 
 const border = uiBorder;
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -28,11 +28,11 @@ export function CompactRecordsTable({ headers, rows, label, searchLabel, placeho
       sx={{ overflowX: 'auto', maxHeight: '65vh', '&:focus-visible': { outline: `2px solid ${uiPrimary}`, outlineOffset: -2 } }}>
       <Table size="small" stickyHeader aria-label={label} sx={{ tableLayout: 'fixed', minWidth: headers.reduce((sum, [, width]) => sum + width, 0),
         '& th, & td': { borderRight: `1px solid ${border}`, borderBottom: `1px solid ${border}`, px: 1, py: .8, fontSize: 12, lineHeight: 1.4, verticalAlign: 'middle' },
-        '& th': { bgcolor: uiMint, color: uiPrimaryDark, borderBottomColor: uiMintBorder, fontWeight: 700, whiteSpace: 'nowrap' },
+        '& th': { bgcolor: uiTint, color: uiNavy, borderBottomColor: uiTintBorder, fontWeight: 700, whiteSpace: 'nowrap' },
         '& tbody tr:nth-of-type(odd)': { bgcolor: uiSoft },
-        '& tbody tr:hover, & tbody tr:focus-within': { bgcolor: uiMint },
+        '& tbody tr:hover, & tbody tr:focus-within': { bgcolor: uiTint },
         '& .MuiIconButton-root': { border: `1px solid ${border}`, borderRadius: .5, p: .35, width: 25, height: 25, boxShadow: 'none', bgcolor: uiSurface, color: uiPrimary },
-        '& .MuiIconButton-root:hover': { borderColor: uiMintBorder, bgcolor: uiMint },
+        '& .MuiIconButton-root:hover': { borderColor: uiTintBorder, bgcolor: uiTint },
         '& .MuiIconButton-colorSuccess': { color: 'success.main' },
         '& .MuiIconButton-colorWarning': { color: 'warning.main' },
         '& .MuiIconButton-colorError': { color: 'error.main' },

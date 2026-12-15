@@ -2,7 +2,7 @@ html, body, #root {
   min-height: 100%;
   margin: 0;
   overflow-x: clip;
-  background: #f3f7f4;
+  background: var(--crm-page, #f4f6f8);
 }
 
 * {
@@ -19,7 +19,6 @@ a {
 }
 
 .loginShell {
-  --login-ink: #102440;
   --login-padding: clamp(26px, 2.5vw, 52px);
   min-height: 100vh;
   min-height: 100svh;
@@ -27,8 +26,8 @@ a {
   isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 60%) minmax(0, 40%);
-  background: #fff;
-  color: var(--login-ink);
+  background: var(--crm-surface);
+  color: var(--crm-ink);
 }
 
 .loginBackdrop {
@@ -36,7 +35,7 @@ a {
   z-index: -1;
   inset: 0;
   pointer-events: none;
-  background: #8ed3ad;
+  background: var(--crm-accent);
   clip-path: polygon(0 0, 59% 0, 43% 100%, 0 100%);
 }
 
@@ -45,8 +44,8 @@ a {
   inset: 0 8px 0 0;
   clip-path: polygon(0 0, 59% 0, 43% 100%, 0 100%);
   background:
-    radial-gradient(ellipse at 43% 72%, #236953 0%, transparent 48%),
-    linear-gradient(150deg, #0b2e28 3%, #12483c 58%, #103c33 92%);
+    radial-gradient(ellipse at 57% 66%, var(--crm-navy-light), transparent 57%),
+    linear-gradient(150deg, var(--crm-navy-deep) 3%, var(--crm-navy) 63%, var(--crm-navy-deep));
 }
 
 .loginMosaic {
@@ -112,7 +111,7 @@ a {
 .loginStoryDescription {
   max-width: 36ch;
   margin: 20px 0 26px;
-  color: #d6eddf;
+  color: var(--crm-hero-text);
   font-size: clamp(15px, 1.24vw, 18px);
   line-height: 1.55;
 }
@@ -150,7 +149,7 @@ a {
 .loginStoryFooter {
   align-self: end;
   margin: 0;
-  color: #c1dfcc;
+  color: var(--crm-hero-text);
   font-size: 13px;
 }
 
@@ -178,13 +177,13 @@ a {
   height: 43px;
   margin-right: 2px;
   font-size: 24px;
-  background: linear-gradient(145deg, #155e75, #0f766e);
+  background: linear-gradient(145deg, var(--crm-navy), var(--crm-primary));
   border: 0;
 }
 
 .loginBrandSuffix {
   align-self: center;
-  color: #155e75;
+  color: var(--crm-navy);
   font-size: .46em;
   letter-spacing: .08em;
 }
@@ -199,7 +198,7 @@ a {
 
 .loginIntro {
   margin: 7px 0 28px;
-  color: #536378;
+  color: var(--crm-muted);
   font-size: 14px;
 }
 
@@ -223,19 +222,17 @@ a {
 .loginForm .loginSubmit {
   min-height: 44px;
   border-radius: 8px;
-  background-color: #256b99;
   box-shadow: none;
 }
 
 .loginForm .loginSubmit:hover {
-  background-color: #19577f;
   box-shadow: none;
 }
 
 .loginHelp {
   margin: 19px 0 0;
   text-align: center;
-  color: #536378;
+  color: var(--crm-muted);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -300,16 +297,16 @@ a {
 .kanbanColumn {
   min-height: 520px;
   padding: 16px;
-  background: #ffffff;
-  border: 1px solid #d9e5dd;
+  background: var(--crm-surface);
+  border: 1px solid var(--crm-border);
   border-radius: 8px;
-  box-shadow: 0 3px 14px rgba(11, 46, 40, .055);
+  box-shadow: var(--crm-card-shadow);
   transition: background-color .16s ease, outline-color .16s ease, transform .16s ease;
 }
 
 .kanbanColumnOver {
-  background: #e7f3eb;
-  outline: 2px solid #155c4b;
+  background: var(--crm-tint);
+  outline: 2px solid var(--crm-primary);
   outline-offset: -2px;
 }
 
@@ -347,16 +344,16 @@ a {
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
-  background: #eef3f7;
+  background: var(--crm-tint);
 }
 
 .responsiveTableScroll {
   scrollbar-width: thin;
-  scrollbar-color: #819f91 #edf4ef;
+  scrollbar-color: var(--crm-input-border) var(--crm-tint);
 }
 
 .responsiveTableScroll:focus-visible {
-  outline: 2px solid #155c4b;
+  outline: 2px solid var(--crm-primary);
   outline-offset: -2px;
 }
 
@@ -365,12 +362,12 @@ a {
 }
 
 .responsiveTableScroll::-webkit-scrollbar-track {
-  background: #edf4ef;
+  background: var(--crm-tint);
   border-radius: 999px;
 }
 
 .responsiveTableScroll::-webkit-scrollbar-thumb {
-  background: #819f91;
+  background: var(--crm-input-border);
   border-radius: 999px;
 }
 
@@ -410,14 +407,14 @@ a {
 }
 
 @keyframes creditStatusBlink {
-  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(21, 92, 75, 0); }
-  50% { opacity: .35; box-shadow: 0 0 0 4px rgba(21, 92, 75, .2); }
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 transparent; }
+  50% { opacity: .35; box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 25%, transparent); }
 }
 
 .creditStatusFlash { animation: creditStatusBlink .6s ease-in-out 5; }
 
 @media (prefers-reduced-motion: reduce) {
-  .creditStatusFlash { animation: none; outline: 2px solid #155c4b; }
+  .creditStatusFlash { animation: none; outline: 2px solid currentColor; }
 }
 
 .accessReportPrint { display: none; }
@@ -427,7 +424,7 @@ a {
 }
 
 .quoteSectionHeading:focus-visible {
-  outline: 2px solid #155c4b;
+  outline: 2px solid var(--crm-primary);
   outline-offset: 3px;
   border-radius: 2px;
 }
@@ -451,8 +448,8 @@ a {
 
 .quoteSaleDetails {
   grid-template-columns: minmax(0, 1fr);
-  border-top: 1px solid #d9e5dd;
-  background: #f7faf8;
+  border-top: 1px solid var(--crm-border);
+  background: var(--crm-soft);
 }
 
 .quoteIdentityGrid,
@@ -483,7 +480,7 @@ a {
   display: flex;
   justify-content: flex-end;
   padding: 0 12px 8px;
-  background: #f7faf8;
+  background: var(--crm-soft);
   border-radius: 0 0 8px 8px;
 }
 
@@ -527,7 +524,7 @@ a {
     align-content: start;
     padding: 18px 20px 12px;
     border-top: 0;
-    border-left: 1px solid #d9e5dd;
+    border-left: 1px solid var(--crm-border);
     border-radius: 0 8px 0 0;
   }
 
@@ -535,7 +532,7 @@ a {
     grid-area: actions;
     align-items: flex-end;
     padding-right: 15px;
-    border-left: 1px solid #d9e5dd;
+    border-left: 1px solid var(--crm-border);
     border-radius: 0 0 8px 0;
   }
 }

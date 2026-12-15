@@ -4,7 +4,7 @@ import NotificationsNone from '@mui/icons-material/NotificationsNone';
 import { useNavigate } from 'react-router-dom';
 import { api } from './api';
 import { useAuthStore } from './store';
-import { uiBorder, uiMint, uiPrimary, uiSoft, uiSurface } from './designTokens';
+import { uiBorder, uiTint, uiPrimary, uiSoft, uiSurface } from './designTokens';
 
 type InternalNotification = {
   id: string;
@@ -160,8 +160,8 @@ export function NotificationCenter() {
       <Box sx={{ maxHeight: '55vh', overflowY: 'auto' }}>
         {!rows.length && <Typography color="text.secondary" sx={{ p: 2 }}>No hay avisos todavía.</Typography>}
         {rows.map((row) => <ButtonBase key={row.id} onClick={() => { void openApplication(row); }}
-          sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2, py: 1.4, bgcolor: row.readAt ? uiSurface : uiMint,
-            borderBottom: `1px solid ${uiBorder}`, '&:hover': { bgcolor: row.readAt ? uiSoft : uiMint }, '&.Mui-focusVisible': { outlineOffset: -2 } }}>
+          sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2, py: 1.4, bgcolor: row.readAt ? uiSurface : uiTint,
+            borderBottom: `1px solid ${uiBorder}`, '&:hover': { bgcolor: row.readAt ? uiSoft : uiTint }, '&.Mui-focusVisible': { outlineOffset: -2 } }}>
           <Stack direction="row" justifyContent="space-between" gap={1}>
             <Typography fontSize={13} fontWeight={row.readAt ? 700 : 900}>{row.title}</Typography>
             {!row.readAt && <Box sx={{ width: 8, height: 8, bgcolor: uiPrimary, borderRadius: '50%', mt: .5, flexShrink: 0 }} />}
