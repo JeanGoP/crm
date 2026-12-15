@@ -1,22 +1,22 @@
-export const uiNavy = '#163247';
-export const uiNavyDeep = '#0f2435';
-export const uiNavyLight = '#2b506b';
-export const uiPrimary = '#0f766e';
-export const uiPrimaryDark = '#115e59';
-export const uiAccent = '#72d2c4';
+export const uiNavy = '#0d4b7d';
+export const uiNavyDeep = '#0a3257';
+export const uiNavyLight = '#125b94';
+export const uiPrimary = '#006eb6';
+export const uiPrimaryDark = '#005691';
+export const uiAccent = '#8bcfff';
 
 export const uiPage = '#f4f6f8';
 export const uiSurface = '#ffffff';
 export const uiSoft = '#f8fafc';
-export const uiTint = '#eaf0f5';
-export const uiTintBorder = '#cddbe6';
-export const uiBorder = '#d7e0e9';
-export const uiInputBorder = '#7a8da0';
-export const uiInk = '#172b3a';
-export const uiMuted = '#516477';
-export const uiHeroText = '#d6e5f0';
+export const uiTint = '#eaf3fb';
+export const uiTintBorder = '#ccdff0';
+export const uiBorder = '#d7e2ee';
+export const uiInputBorder = '#778ca5';
+export const uiInk = '#17283b';
+export const uiMuted = '#4d6177';
+export const uiHeroText = '#dcecff';
 export const uiHeroGradient = `linear-gradient(125deg, ${uiNavyDeep}, ${uiNavy} 65%, ${uiNavyLight})`;
-export const uiCardShadow = '0 3px 14px rgba(15, 36, 53, .06)';
+export const uiCardShadow = '0 3px 14px rgba(10, 50, 87, .06)';
 
 export const statusColors = {
   success: { bg: '#dcfce7', fg: '#166534', border: '#86efac' },

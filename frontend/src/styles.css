@@ -44,8 +44,8 @@ a {
   inset: 0 8px 0 0;
   clip-path: polygon(0 0, 59% 0, 43% 100%, 0 100%);
   background:
-    radial-gradient(ellipse at 57% 66%, var(--crm-navy-light), transparent 57%),
-    linear-gradient(150deg, var(--crm-navy-deep) 3%, var(--crm-navy) 63%, var(--crm-navy-deep));
+    radial-gradient(ellipse at 30% 25%, var(--crm-navy-light), transparent 70%),
+    linear-gradient(150deg, var(--crm-navy), var(--crm-navy-deep) 91%);
 }
 
 .loginMosaic {

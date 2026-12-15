@@ -508,7 +508,7 @@ function Layout() {
         open={isDesktop || mobileOpen}
         onClose={closeMobileNav}
         ModalProps={{ keepMounted: true }}
-        PaperProps={{ sx: { width: { xs: 'min(88vw, 272px)', md: drawerWidth }, borderRadius: 0, borderRight: `1px solid ${uiNavyDeep}`, bgcolor: uiNavy, color: uiSurface } }}
+        PaperProps={{ sx: { width: { xs: 'min(88vw, 272px)', md: drawerWidth }, borderRadius: 0, borderRight: `1px solid ${uiNavyDeep}`, background: `linear-gradient(165deg, ${uiNavy}, ${uiNavyDeep} 88%)`, color: uiSurface } }}
       >
         {drawerContent}
       </Drawer>
@@ -1099,7 +1099,7 @@ function Customer360Page() {
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }} sx={{ flexShrink: 0 }}>
             {customer.phone && <Button variant="contained" startIcon={<WhatsApp />} href={whatsappUrl(customer.phone)} target="_blank" rel="noreferrer">WhatsApp</Button>}
             {customer.email && <Button variant="outlined" href={`mailto:${customer.email}`} sx={{ color: '#fff', borderColor: 'rgba(255,255,255,.42)', '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,.08)' } }}>Email</Button>}
-            <Button variant="contained" startIcon={<AddTask />} onClick={() => setActivityForm({ open: true, item: { ...emptyActivity, title: `Seguimiento: ${customer.name}`, customerId: customer.id } as Activity })} sx={{ bgcolor: '#fff', color: uiPrimary, '&:hover': { bgcolor: '#eef6f7' } }}>Nuevo seguimiento</Button>
+            <Button variant="contained" startIcon={<AddTask />} onClick={() => setActivityForm({ open: true, item: { ...emptyActivity, title: `Seguimiento: ${customer.name}`, customerId: customer.id } as Activity })} sx={{ bgcolor: uiSurface, color: uiPrimary, '&:hover': { bgcolor: uiTint } }}>Nuevo seguimiento</Button>
           </Stack>
         </Stack>
         <Grid container spacing={1.5} sx={{ mt: 2 }}>
