@@ -54,6 +54,7 @@ import { CommercialReportsPdfPage } from './CommercialReportsPdfPage';
 import { QuoteDraftPage, type DraftPageConfig } from './QuoteDraftPage';
 import { RecordFormPage, RecordFormSection, useRecordForm } from './RecordFormPage';
 import { PageHeader as Header } from './PageHeader';
+import { formatQuoteRateFactor, parseQuoteRateFactor, quoteRateFactorError, quoteRateFactorHint } from './quoteRateFactor';
 import { statusColors, uiAccent, uiBorder, uiCardShadow, uiCssVariables, uiHeroGradient, uiHeroText, uiInk, uiInputBorder, uiMuted, uiNavy, uiNavyDeep, uiNavyLight, uiPage, uiPrimary, uiPrimaryDark, uiSoft, uiSurface, uiTint, uiTintBorder } from './designTokens';
 import { useAuthStore } from './store';
 import { Activity, ColombianIdentityLookup, CollectionOrder, CommercialInventory, CommercialInventorySummary, CommercialReports, Company, CreditApplication, CreditCoDebtor, CreditDocument, Customer, Customer360, CustomerAiAnalysis, CustomerTimelineItem, Dashboard, Deal, DealStage, ErpIntegrationState, ExternalInventoryItem, ExternalInventoryWarehouse, FinancialSettings, Lead, LoginAccessReport, MotorcycleDelivery, Procedure, Product, ProductCategory, ProductPhoto, Promotion, Quote, QuoteChargeConcept, QuoteSalesPoint, QuoteSimulationResult, SalesPoint, SalesPointRate, User } from './types';
@@ -281,9 +282,9 @@ const emptyProduct = { name: '', category: 'Moto', brand: '', model: '', line: '
 const emptyCommercialInventory = { productId: '', salesPointId: '', vin: '', chassisNumber: '', engineNumber: '', plate: '', color: '', isUsed: false, mileage: '', status: 1, notes: '' };
 const emptyProductCategory = { name: '', description: '', quoteAsBundle: false, active: true };
 const emptyInventoryReservation = { customerId: '', quoteId: '', creditApplicationId: '', reservationExpiresAt: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10), notes: '' };
-const emptyFinancialSettings = { minimumWage: 1400000, consumerAnnualRate: 29.72, lowAmountAnnualRate: 56.33, factorMonthlyRate: 4.5, maxTermMonths: 30, paymentRounding: 1000, useMontelibanoTable: true, active: true };
+const emptyFinancialSettings = { minimumWage: 1400000, consumerAnnualRate: 29.72, lowAmountAnnualRate: 56.33, factorMonthlyRate: '4,5', maxTermMonths: 30, paymentRounding: 1000, useMontelibanoTable: true, active: true };
 const emptyQuoteChargeConcept = { name: '', code: '', calculationGroup: 'Gasto', defaultValueSource: 'Manual', defaultAmount: 0, order: 1, active: true };
-const emptySalesPointRate = { id: '', name: 'Tasa general', factorMonthlyRate: 4.5, maxTermMonths: 30, active: true };
+const emptySalesPointRate = { id: '', name: 'Tasa general', factorMonthlyRate: '4,5', maxTermMonths: 30, active: true };
 const emptySalesPoint = { name: '', code: '', city: '', address: '', phone: '', mainBrand: 'Honda', brandLogoDataUrl: '', factorMonthlyRate: 4.5, maxTermMonths: 30, quoteValidityDays: 7, deliveryMode: 'ConSoat', soatDays: 14, registrationDays: 20, soatProvider: '', registrationAgent: '', commercialTerms: 'Cotizacion sujeta a disponibilidad del producto, validacion comercial y aprobacion final.', externalInventoryWarehouseCodes: '', rates: [emptySalesPointRate], active: true };
 const emptyPromotion = { name: '', code: '', discountType: 'Valor', discountValue: 0, productId: '', brand: '', color: '', salesPointIds: [] as string[], validFrom: today, validUntil: today, active: true };
 const emptyQuoteItem = { terms: [24] as number[], productId: '', productPrice: 0, downPayment: 0, extraPayment: 0, initialPaymentSchedule: [] as { dueDate: string; amount: number }[], insurance: 0, administrativeFees: 0, chargeValues: {} as Record<string, number>, termMonths: 24, monthlyInterestRate: 2.2, inventoryWarehouseCode: '', inventoryWarehouseName: '', inventoryPresentation: '', inventorySerialNumber: '', inventoryEngineNumber: '', inventoryChassisNumber: '' };
@@ -3920,11 +3921,13 @@ function SettingsPage() {
   };
 
   const saveFinancialSettings = async (payload: typeof emptyFinancialSettings) => {
+    const factorMonthlyRate = parseQuoteRateFactor(payload.factorMonthlyRate);
+    if (factorMonthlyRate === undefined) throw new Error(quoteRateFactorError);
     const body = {
       minimumWage: Number(payload.minimumWage),
       consumerAnnualRate: Number(payload.consumerAnnualRate),
       lowAmountAnnualRate: Number(payload.lowAmountAnnualRate),
-      factorMonthlyRate: Number(payload.factorMonthlyRate),
+      factorMonthlyRate,
       maxTermMonths: Number(payload.maxTermMonths),
       paymentRounding: Number(payload.paymentRounding),
       useMontelibanoTable: Boolean(payload.useMontelibanoTable),
@@ -3969,13 +3972,11 @@ function SettingsPage() {
   };
 
   const saveSalesPoint = async (payload: typeof emptySalesPoint) => {
-    const rates = payload.rates.map((rate) => ({
-      id: rate.id || null,
-      name: rate.name,
-      factorMonthlyRate: Number(rate.factorMonthlyRate),
-      maxTermMonths: Number(rate.maxTermMonths),
-      active: Boolean(rate.active)
-    }));
+    const rates = payload.rates.map((rate, index) => {
+      const factorMonthlyRate = parseQuoteRateFactor(rate.factorMonthlyRate);
+      if (factorMonthlyRate === undefined) throw new Error(`Tasa «${rate.name.trim() || index + 1}»: ${quoteRateFactorError}`);
+      return { id: rate.id || null, name: rate.name, factorMonthlyRate, maxTermMonths: Number(rate.maxTermMonths), active: Boolean(rate.active) };
+    });
     const defaultRate = rates.find((rate) => rate.active) ?? rates[0];
     const body = {
       name: payload.name,
@@ -4234,7 +4235,7 @@ function SettingsPage() {
             <Box><Typography fontWeight={800}>{point.name}</Typography><Typography color="text.secondary" fontSize={12}>{point.code}</Typography></Box>,
             point.city,
             point.deliveryMode === 'Completa' ? 'Completa' : 'Con SOAT',
-            <Stack spacing={.4}>{point.rates?.filter((rate) => rate.active).map((rate) => <Chip key={rate.id} size="small" label={`${rate.name}: ${rate.factorMonthlyRate}%`} />)}</Stack>,
+            <Stack spacing={.4}>{point.rates?.filter((rate) => rate.active).map((rate) => <Chip key={rate.id} size="small" label={`${rate.name}: ${formatQuoteRateFactor(rate.factorMonthlyRate)} %`} />)}</Stack>,
             <Box>
               <Typography fontSize={12.5}>{point.externalInventoryWarehouseCodes || 'Sin bodegas'}</Typography>
               <Typography color="text.secondary" fontSize={11.5}>Definidas por sede</Typography>
@@ -4478,6 +4479,12 @@ function QuoteChargeConceptDialog({ form, onClose, onSave }: DialogProps<QuoteCh
   </RecordFormPage>;
 }
 
+function QuoteRateFactorField({ value, onChange, label = 'Factor mensual (%)' }: { value: string; onChange: (value: string) => void; label?: string }) {
+  const invalid = value.trim() !== '' && parseQuoteRateFactor(value) === undefined;
+  return <TextField fullWidth required label={label} value={value} onChange={(e) => onChange(e.target.value)}
+    slotProps={{ htmlInput: { inputMode: 'decimal' } }} error={invalid} helperText={invalid ? quoteRateFactorError : quoteRateFactorHint} />;
+}
+
 function SalesPointDialog({ form, onClose, onSave }: DialogProps<SalesPoint, typeof emptySalesPoint>) {
   const [warehouseOptions, setWarehouseOptions] = useState<ExternalInventoryWarehouse[]>([]);
   const [warehouseLoading, setWarehouseLoading] = useState(false);
@@ -4501,8 +4508,8 @@ function SalesPointDialog({ form, onClose, onSave }: DialogProps<SalesPoint, typ
     commercialTerms: form.item.commercialTerms ?? '',
     externalInventoryWarehouseCodes: form.item.externalInventoryWarehouseCodes ?? '',
     rates: form.item.rates?.length
-      ? form.item.rates.map((rate) => ({ id: rate.id, name: rate.name, factorMonthlyRate: rate.factorMonthlyRate, maxTermMonths: rate.maxTermMonths, active: rate.active }))
-      : [{ id: '', name: 'Tasa general', factorMonthlyRate: form.item.factorMonthlyRate, maxTermMonths: form.item.maxTermMonths, active: true }],
+      ? form.item.rates.map((rate) => ({ id: rate.id, name: rate.name, factorMonthlyRate: formatQuoteRateFactor(rate.factorMonthlyRate), maxTermMonths: rate.maxTermMonths, active: rate.active }))
+      : [{ id: '', name: 'Tasa general', factorMonthlyRate: formatQuoteRateFactor(form.item.factorMonthlyRate), maxTermMonths: form.item.maxTermMonths, active: true }],
     active: form.item.active
   } : emptySalesPoint;
 
@@ -4564,12 +4571,12 @@ function SalesPointDialog({ form, onClose, onSave }: DialogProps<SalesPoint, typ
       <SettingsFormSection id="sede-tasas" title="Tasas disponibles en esta sede">
         <Stack spacing={1.25}>
           <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
-            <Typography variant="body2" color="text.secondary">El asesor las seleccionará por nombre al crear la cotización.</Typography>
+            <Typography variant="body2" color="text.secondary">El asesor elige la tasa por nombre. Su factor mensual se aplica a las nuevas cotizaciones que la seleccionen; las guardadas conservan sus valores.</Typography>
             <Button type="button" variant="outlined" startIcon={<Add />} onClick={() => set({ rates: [...rates, { ...emptySalesPointRate, id: '', name: '' }] })}>Agregar tasa</Button>
           </Stack>
           {rates.map((rate, index) => <Box key={index} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'minmax(160px, 1fr) minmax(112px, 150px) minmax(105px, 150px) 100px 44px' }, gap: 1, alignItems: 'center', p: 1.25, border: `1px solid ${uiBorder}`, borderRadius: 2, bgcolor: uiSoft }}>
             <TextField required label="Nombre de la tasa" value={rate.name} onChange={(e) => updateRate(index, { name: e.target.value })} />
-            <TextField required type="number" label="Factor mensual (%)" value={rate.factorMonthlyRate} onChange={(e) => updateRate(index, { factorMonthlyRate: Number(e.target.value) })} />
+            <QuoteRateFactorField value={rate.factorMonthlyRate} onChange={(factorMonthlyRate) => updateRate(index, { factorMonthlyRate })} />
             <TextField required type="number" label="Plazo maximo" value={rate.maxTermMonths} onChange={(e) => updateRate(index, { maxTermMonths: Number(e.target.value) })} />
             <FormControlLabel control={<Checkbox checked={rate.active} onChange={(e) => updateRate(index, { active: e.target.checked })} />} label="Activa" />
             <IconButton color="error" aria-label={`Eliminar tasa ${rate.name || index + 1}`} disabled={rates.length === 1} onClick={() => set({ rates: rates.filter((_, rateIndex) => rateIndex !== index) })}><Delete fontSize="small" /></IconButton>
@@ -4827,7 +4834,7 @@ function FinancialSettingsDialog({ form, onClose, onSave }: DialogProps<Financia
     minimumWage: form.item.minimumWage,
     consumerAnnualRate: form.item.consumerAnnualRate,
     lowAmountAnnualRate: form.item.lowAmountAnnualRate,
-    factorMonthlyRate: form.item.factorMonthlyRate,
+    factorMonthlyRate: formatQuoteRateFactor(form.item.factorMonthlyRate),
     maxTermMonths: form.item.maxTermMonths,
     paymentRounding: form.item.paymentRounding,
     useMontelibanoTable: form.item.useMontelibanoTable,
@@ -4848,10 +4855,11 @@ function FinancialSettingsDialog({ form, onClose, onSave }: DialogProps<Financia
         <Grid item xs={12} sm={6}><TextField fullWidth required label="Tasa bajo monto EA (%)" type="number" value={v.lowAmountAnnualRate} onChange={(e) => set({ lowAmountAnnualRate: Number(e.target.value) })} /></Grid>
       </Grid>
       <Grid container spacing={1.5}>
-        <Grid item xs={12} sm={4}><TextField fullWidth required label="Factor mensual (%)" type="number" value={v.factorMonthlyRate} onChange={(e) => set({ factorMonthlyRate: Number(e.target.value) })} /></Grid>
+        <Grid item xs={12} sm={4}><QuoteRateFactorField label="Factor mensual de respaldo (%)" value={v.factorMonthlyRate} onChange={(factorMonthlyRate) => set({ factorMonthlyRate })} /></Grid>
         <Grid item xs={12} sm={4}><TextField fullWidth required label="Plazo maximo" type="number" value={v.maxTermMonths} onChange={(e) => set({ maxTermMonths: Number(e.target.value) })} /></Grid>
         <Grid item xs={12} sm={4}><CurrencyField fullWidth label="Redondeo cuota" value={v.paymentRounding} onChange={amount => set({ paymentRounding: amount })} /></Grid>
       </Grid>
+      <Typography variant="caption" color="text.secondary">La tasa elegida en la sede tiene prioridad sobre el factor de respaldo. El factor mensual y la tasa efectiva anual son parámetros distintos.</Typography>
       </SettingsFormSection>
     </Stack>}
   </RecordFormPage>;
