@@ -36,6 +36,38 @@ dotnet build CrmSaas.sln -v:m
 dotnet run --project src\CrmSaas.Api\CrmSaas.Api.csproj
 ```
 
+### Desarrollo local con datos ficticios (Windows)
+
+Requisitos: SDK de .NET 8, SQL Server LocalDB y Node.js. La API aplica las migraciones automáticamente al iniciar; verifica que la conexión apunte a una base local desechable antes de ejecutar `dotnet run`.
+
+Desde la raíz del repositorio, en PowerShell 7:
+
+```powershell
+dotnet restore CrmSaas.sln --configfile NuGet.config
+dotnet build CrmSaas.sln
+
+$env:ConnectionStrings__DefaultConnection = 'Server=(localdb)\MSSQLLocalDB;Database=EnMarchaCrmDev;Integrated Security=true;TrustServerCertificate=true'
+$env:Jwt__SigningKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+$env:Cors__AllowedOrigins__0 = 'http://localhost:5173'
+$env:Seed__Enabled = 'true'
+$env:Seed__AdminPassword = Read-Host 'Define una contraseña local para admin@demo.com'
+dotnet run --project src\CrmSaas.Api --launch-profile http
+```
+
+El perfil `http` sirve la API en `http://localhost:5200`. Para iniciar sesión en una base vacía, el seed crea la empresa ficticia `demo` y el usuario `admin@demo.com` con la contraseña local solicitada arriba. No guardes esa contraseña ni la clave JWT en Git. Al detener la API, cierra la terminal para descartar las variables de entorno de esta sesión.
+
+En otra terminal, desde la raíz:
+
+```powershell
+Invoke-RestMethod http://localhost:5200/health
+Set-Location frontend
+npm ci
+$env:VITE_API_URL = 'http://localhost:5200'
+npm run dev -- --host localhost --port 5173 --strictPort
+```
+
+Abre `http://localhost:5173`. Este flujo usa únicamente LocalDB; no apuntes la cadena a una base compartida o de producción.
+
 Configura secretos con variables de entorno en IIS o Windows Server:
 
 - `ConnectionStrings__DefaultConnection`
