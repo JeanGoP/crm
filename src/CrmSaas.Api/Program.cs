@@ -31,6 +31,7 @@ builder.Services.AddControllers();
 builder.Services.AddSingleton<NotificationBroadcaster>();
 builder.Services.AddScoped<InternalNotificationService>();
 builder.Services.AddScoped<ErpCreditExportService>();
+builder.Services.AddScoped<ErpQuoteCatalog>();
 builder.Services.Configure<QuoteWhatsAppOptions>(builder.Configuration.GetSection("WhatsAppQuotes"));
 builder.Services.AddScoped<QuoteWhatsAppService>();
 builder.Services.AddHostedService<QuoteWhatsAppWorker>();
@@ -42,6 +43,8 @@ builder.Services.AddHttpClient();
 builder.Services.AddHttpClient(nameof(ErpCreditExportWorker))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient(nameof(ErpIntegrationController))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient(nameof(ErpQuoteCatalog), client => client.Timeout = TimeSpan.FromSeconds(8))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<ICustomerService, CustomerService>();

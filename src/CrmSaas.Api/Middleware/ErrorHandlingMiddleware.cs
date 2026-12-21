@@ -1,4 +1,5 @@
 using System.Net;
+using CrmSaas.Api.Services;
 using FluentValidation;
 
 namespace CrmSaas.Api.Middleware;
@@ -15,6 +16,8 @@ public sealed class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorH
         {
             var status = ex switch
             {
+                ErpCatalogUnavailableException => HttpStatusCode.ServiceUnavailable,
+                ErpCatalogChangedException => HttpStatusCode.Conflict,
                 ValidationException => HttpStatusCode.BadRequest,
                 UnauthorizedAccessException => HttpStatusCode.Unauthorized,
                 KeyNotFoundException => HttpStatusCode.NotFound,

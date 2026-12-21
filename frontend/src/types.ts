@@ -133,6 +133,8 @@ export interface ProductCategory {
 
 export interface Product {
   id: string;
+  erpArticleId?: string;
+  erpWarehouses?: { code: string; name: string; available: number }[];
   name: string;
   category: string;
   brand: string;

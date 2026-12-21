@@ -45,6 +45,7 @@ import { findDuplicateCreditPhones, duplicateCreditPhoneMessage, creditPhoneFiel
 import { QuotesTable } from './QuotesTable';
 import { QuoteFollowUpDialog, type QuoteFollowUp } from './QuoteFollowUpDialog';
 import { QuoteWhatsAppStatus } from './QuoteWhatsAppStatus';
+import { ErpQuoteProductPicker, erpQuotePrice } from './ErpQuoteProductPicker';
 import { CustomersTable } from './CustomersTable';
 import { CompactRecordsTable } from './CompactRecordsTable';
 import { CreditFormDetailsFields, type CreditFormDetails } from './CreditFormDetailsFields';
@@ -57,7 +58,7 @@ import { PageHeader as Header } from './PageHeader';
 import { formatQuoteRateFactor, parseQuoteRateFactor, quoteRateFactorError, quoteRateFactorHint } from './quoteRateFactor';
 import { statusColors, uiAccent, uiBorder, uiCardShadow, uiCssVariables, uiHeroGradient, uiHeroText, uiInk, uiInputBorder, uiMuted, uiNavy, uiNavyDeep, uiNavyLight, uiPage, uiPrimary, uiPrimaryDark, uiSoft, uiSurface, uiTint, uiTintBorder } from './designTokens';
 import { useAuthStore } from './store';
-import { Activity, ColombianIdentityLookup, CollectionOrder, CommercialInventory, CommercialInventorySummary, CommercialReports, Company, CreditApplication, CreditCoDebtor, CreditDocument, Customer, Customer360, CustomerAiAnalysis, CustomerTimelineItem, Dashboard, Deal, DealStage, ErpIntegrationState, ExternalInventoryItem, ExternalInventoryWarehouse, FinancialSettings, Lead, LoginAccessReport, MotorcycleDelivery, Procedure, Product, ProductCategory, ProductPhoto, Promotion, Quote, QuoteChargeConcept, QuoteSalesPoint, QuoteSimulationResult, SalesPoint, SalesPointRate, User } from './types';
+import { Activity, ColombianIdentityLookup, CollectionOrder, CommercialInventory, CommercialInventorySummary, CommercialReports, Company, CreditApplication, CreditCoDebtor, CreditDocument, Customer, Customer360, CustomerAiAnalysis, CustomerTimelineItem, Dashboard, Deal, DealStage, ErpIntegrationState, ExternalInventoryWarehouse, FinancialSettings, Lead, LoginAccessReport, MotorcycleDelivery, Procedure, Product, ProductCategory, ProductPhoto, Promotion, Quote, QuoteChargeConcept, QuoteSalesPoint, QuoteSimulationResult, SalesPoint, SalesPointRate, User } from './types';
 
 const drawerWidth = 272;
 const today = new Date().toISOString().slice(0, 10);
@@ -250,7 +251,6 @@ const navGroups: NavGroup[] = [
 type Notice = { type: 'success' | 'error' | 'info'; text: string };
 type FormMode<T> = { open: boolean; item?: T };
 type ProductImportResult = { created: number; updated: number; totalErrors: number; errors: string[] };
-type ProductInventorySyncResult = { created: number; existing: number; skipped: number; pendingPrice: number; warnings: string[] };
 
 const emptyCustomer = {
   identificationType: 1,
@@ -287,7 +287,7 @@ const emptyQuoteChargeConcept = { name: '', code: '', calculationGroup: 'Gasto',
 const emptySalesPointRate = { id: '', name: 'Tasa general', factorMonthlyRate: '4,5', maxTermMonths: 30, active: true };
 const emptySalesPoint = { name: '', code: '', city: '', address: '', phone: '', mainBrand: 'Honda', brandLogoDataUrl: '', factorMonthlyRate: 4.5, maxTermMonths: 30, quoteValidityDays: 7, deliveryMode: 'ConSoat', soatDays: 14, registrationDays: 20, soatProvider: '', registrationAgent: '', commercialTerms: 'Cotizacion sujeta a disponibilidad del producto, validacion comercial y aprobacion final.', externalInventoryWarehouseCodes: '', rates: [emptySalesPointRate], active: true };
 const emptyPromotion = { name: '', code: '', discountType: 'Valor', discountValue: 0, productId: '', brand: '', color: '', salesPointIds: [] as string[], validFrom: today, validUntil: today, active: true };
-const emptyQuoteItem = { terms: [24] as number[], productId: '', productPrice: 0, downPayment: 0, extraPayment: 0, initialPaymentSchedule: [] as { dueDate: string; amount: number }[], insurance: 0, administrativeFees: 0, chargeValues: {} as Record<string, number>, termMonths: 24, monthlyInterestRate: 2.2, inventoryWarehouseCode: '', inventoryWarehouseName: '', inventoryPresentation: '', inventorySerialNumber: '', inventoryEngineNumber: '', inventoryChassisNumber: '' };
+const emptyQuoteItem = { terms: [24] as number[], productId: '', erpProduct: undefined as Product | undefined, productPrice: 0, downPayment: 0, extraPayment: 0, initialPaymentSchedule: [] as { dueDate: string; amount: number }[], insurance: 0, administrativeFees: 0, chargeValues: {} as Record<string, number>, termMonths: 24, monthlyInterestRate: 2.2, inventoryWarehouseCode: '', inventoryWarehouseName: '', inventoryPresentation: '', inventorySerialNumber: '', inventoryEngineNumber: '', inventoryChassisNumber: '' };
 const emptyQuote = { bundlePayment: { ...emptyQuoteItem }, isCash: false, identificationType: 1, identificationNumber: '', customerFirstNames: '', customerLastNames: '', customerFirstName: '', customerMiddleName: '', customerLastName: '', customerSecondLastName: '', phoneCountryCode: '+57', phoneNumber: '', sendByWhatsApp: false, requirementProfileId: '', salesPointId: '', salesPointRateId: '', productId: '', downPayment: 0, insurance: 0, administrativeFees: 0, termMonths: 24, monthlyInterestRate: 2.2, items: [emptyQuoteItem], notes: '' };
 const emptyCoDebtor: CreditCoDebtor = { name: '', identification: '', mobile: '', relationship: '', monthlyIncome: 0, reference1Name: '', reference1Mobile: '', reference1Relationship: '', reference2Name: '', reference2Mobile: '', reference2Relationship: '', active: true };
 const emptyCreditApplication = {
@@ -1280,7 +1280,6 @@ function ProductsPage() {
   const [confirm, setConfirm] = useState<Product>();
   const [notice, setNotice] = useState<Notice>();
   const [importing, setImporting] = useState(false);
-  const [syncingInventory, setSyncingInventory] = useState(false);
   const canManage = useCanManage();
   const canBulkImport = roles.includes('Administrador');
   const savedProduct = (location.state as { productSaved?: 'created' | 'updated' } | null)?.productSaved;
@@ -1334,35 +1333,15 @@ function ProductsPage() {
     }
   };
 
-  const syncExternalInventory = async () => {
-    setSyncingInventory(true);
-    try {
-      const { data } = await api.post<ProductInventorySyncResult>('/api/products/sync-external-inventory');
-      await reload();
-      const warningText = data.warnings?.length ? ` ${data.warnings.join(' ')}` : '';
-      setNotice({
-        type: data.created > 0 ? 'success' : 'info',
-        text: `Sincronizacion finalizada. Nuevos: ${data.created}. Ya existian: ${data.existing}. Pendientes de precio: ${data.pendingPrice}.${warningText}`
-      });
-    } catch (err) {
-      setNotice({ type: 'error', text: apiError(err) });
-    } finally {
-      setSyncingInventory(false);
-    }
-  };
-
   return <Stack spacing={3}>
     <Header title="Productos" action={canManage ? 'Nuevo producto' : undefined} onAction={() => navigate('/productos/nuevo')} onRefresh={reload} />
     {canBulkImport && <Card><CardContent>
       <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', md: 'center' }} gap={1.5}>
         <Box>
           <Typography fontWeight={900}>Carga masiva de productos</Typography>
-          <Typography color="text.secondary" fontSize={13}>Descargue la plantilla CSV o sincronice los productos disponibles en las bodegas de la sede asignada.</Typography>
+          <Typography color="text.secondary" fontSize={13}>Importa fichas al catálogo local con la plantilla CSV. Esta carga no cambia los precios oficiales del ERP.</Typography>
         </Box>
         <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}>
-          <Button variant="outlined" startIcon={<Inventory2 />} disabled={syncingInventory} onClick={() => void syncExternalInventory()}>
-            {syncingInventory ? 'Sincronizando...' : 'Sincronizar inventario'}
-          </Button>
           <Button variant="outlined" startIcon={<Download />} onClick={() => void downloadImportTemplate()}>Descargar plantilla</Button>
           <Button component="label" variant="contained" startIcon={<UploadFile />} disabled={importing}>
             {importing ? 'Subiendo...' : 'Subir productos'}
@@ -1664,12 +1643,14 @@ function NewQuotePage() {
   const currentUser = useAuthStore((state) => state.user);
   const navigate = useNavigate();
   useEffect(() => { window.scrollTo(0, 0); }, []);
-  const productResource = useResource<Product[]>('/api/products');
+  const catalogStatus = useResource<{ enabled: boolean }>('/api/quotes/erp-catalog/status');
+  const erpCatalog = catalogStatus.data?.enabled === true;
+  const productResource = useResource<Product[]>(catalogStatus.data?.enabled === false ? '/api/products' : '');
   const categoryResource = useResource<ProductCategory[]>('/api/product-categories');
   const chargeResource = useResource<QuoteChargeConcept[]>('/api/quote-charge-concepts');
   const salesPointResource = useResource<QuoteSalesPoint[]>('/api/quotes/sales-points');
   const { data: whatsApp } = useResource<{ enabled: boolean; testMode: boolean }>('/api/quotes/whatsapp');
-  const resources = [productResource, categoryResource, chargeResource, salesPointResource];
+  const resources = [catalogStatus, categoryResource, chargeResource, salesPointResource, ...(catalogStatus.data?.enabled === false ? [productResource] : [])];
   const loadError = resources.find((resource) => resource.error)?.error;
   const products = (productResource.data ?? []).filter((product) => product.active);
   const productCategories = (categoryResource.data ?? []).filter((category) => category.active);
@@ -1684,10 +1665,15 @@ function NewQuotePage() {
     if (!customerLastName) throw new Error('El primer apellido del cliente es obligatorio.');
     if (!phoneDigits) throw new Error('El telefono del cliente es obligatorio.');
     const activeChargeConcepts = normalizedQuoteChargeConcepts(quoteChargeConcepts);
-    const bundle = isQuoteBundle(payload.items, products, productCategories);
+    const selected = (item: typeof emptyQuoteItem) => quoteItemProduct(item, products);
+    if (erpCatalog && payload.items.some(item => !item.erpProduct?.erpArticleId))
+      throw new Error('Selecciona un producto del ERP en cada fila o quita las filas vacías.');
+    if (erpCatalog && payload.items.some(item => !(Number.isFinite(item.productPrice) && item.productPrice > 0)))
+      throw new Error('No puedes cotizar artículos sin precio en el ERP. Registra el precio en el ERP y vuelve a seleccionarlos.');
+    const bundle = isQuoteBundle(payload.items, payload.items.flatMap(item => selected(item) ?? []), productCategories);
     const globalPayment = payload.bundlePayment;
     if (bundle && !payload.isCash) {
-      const maximum = Math.min(...payload.items.map(item => quoteTermLimit(products.find(p => p.id === item.productId)?.category)));
+      const maximum = Math.min(...payload.items.map(item => quoteTermLimit(selected(item)?.category)));
       if (!globalPayment.terms.length || globalPayment.terms.some(term => !Number.isInteger(term) || term < 1 || term > maximum))
         throw new Error(`Seleccione un plazo entre 1 y ${maximum} cuotas para esta cotización.`);
       if (globalPayment.downPayment < 0 || globalPayment.extraPayment < 0) throw new Error('La inicial y la extra no pueden ser negativas.');
@@ -1698,7 +1684,7 @@ function NewQuotePage() {
       .filter((item) => item.productId)
       .map((sourceItem) => {
         const item = bundle ? { ...sourceItem, downPayment: 0, extraPayment: 0, initialPaymentSchedule: [], terms: globalPayment.terms, termMonths: globalPayment.terms[0], monthlyInterestRate: globalPayment.monthlyInterestRate } : sourceItem;
-        const product = products.find((candidate) => candidate.id === item.productId);
+        const product = selected(item);
         const chargeTotals = quoteChargeTotals(item, activeChargeConcepts, product);
         if (!payload.isCash && (!item.terms.length || item.terms.some(term => !Number.isInteger(term) || term < 1 || term > quoteTermLimit(product?.category))))
           throw new Error(`Seleccione un plazo entre 1 y ${quoteTermLimit(product?.category)} cuotas.`);
@@ -1706,7 +1692,7 @@ function NewQuotePage() {
         const scheduled = item.initialPaymentSchedule.reduce((sum, payment) => sum + Number(payment.amount), 0);
         if (!payload.isCash && Math.abs(scheduled - Number(item.extraPayment)) > 0.01) throw new Error('El plan de pagos debe sumar exactamente la cuota extra.');
         return {
-          productId: item.productId,
+          ...quoteProductRequest(item.productId, product?.erpArticleId),
           productPrice: Number(item.productPrice),
           downPayment: payload.isCash ? 0 : quotePayments(item.downPayment, item.extraPayment).downPayment,
           initialPaymentPaidToday: payload.isCash ? 0 : Number(item.downPayment),
@@ -1729,7 +1715,8 @@ function NewQuotePage() {
     if (!quoteItems.length) throw new Error('Debe agregar al menos un producto.');
     const firstItem = quoteItems[0];
     const body = {
-      ...payload,
+      sendByWhatsApp: payload.sendByWhatsApp,
+      isCash: payload.isCash,
       bundlePayment: bundle && !payload.isCash ? {
         downPayment: quotePayments(globalPayment.downPayment, globalPayment.extraPayment).downPayment,
         initialPaymentPaidToday: globalPayment.downPayment,
@@ -1751,7 +1738,7 @@ function NewQuotePage() {
       requirementProfileId: null,
       salesPointId: payload.salesPointId || null,
       salesPointRateId: payload.isCash ? null : payload.salesPointRateId || null,
-      productId: firstItem.productId,
+      ...quoteProductRequest(firstItem.productId, firstItem.erpArticleId),
       items: quoteItems,
       downPayment: firstItem.downPayment,
       insurance: firstItem.insurance,
@@ -1771,7 +1758,7 @@ function NewQuotePage() {
     </Alert> : <LinearProgress aria-label="Cargando productos, cargos y sedes" />}
   </Stack>;
 
-  return <QuoteEditor products={products} productCategories={productCategories} quoteChargeConcepts={quoteChargeConcepts}
+  return <QuoteEditor products={products} productCategories={productCategories} quoteChargeConcepts={quoteChargeConcepts} erpCatalog={erpCatalog}
     whatsApp={whatsApp}
     salesPoints={quoteSalesPoints} canChooseSalesPoint={currentUser?.roles.some((role) => role === 'Administrador' || role === 'Supervisor') ?? false}
     onSave={save} onSaved={(quote) => navigate('/cotizaciones', { replace: true, state: { createdQuote: quote } })} />;
@@ -5279,12 +5266,21 @@ function ProductPhotosManager({ product }: { product: Product }) {
   </Paper>;
 }
 
-function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPoints, canChooseSalesPoint, whatsApp, onSave, onSaved }: {
+function quoteItemProduct(item: typeof emptyQuoteItem, products: Product[]) {
+  return item.erpProduct ?? products.find(candidate => candidate.id === item.productId);
+}
+
+function quoteProductRequest(productId?: string, erpArticleId?: string) {
+  return erpArticleId ? { erpArticleId } : { productId };
+}
+
+function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPoints, canChooseSalesPoint, whatsApp, erpCatalog, onSave, onSaved }: {
   products: Product[];
   productCategories: ProductCategory[];
   quoteChargeConcepts: QuoteChargeConcept[];
   salesPoints: QuoteSalesPoint[];
   canChooseSalesPoint: boolean;
+  erpCatalog: boolean;
   whatsApp?: { enabled: boolean; testMode: boolean };
   onSave: (draft: typeof emptyQuote) => Promise<Quote>;
   onSaved: (quote: Quote) => void;
@@ -5307,6 +5303,8 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
   const [identityNotice, setIdentityNotice] = useState<Notice>();
   const [confirmNewQuote, setConfirmNewQuote] = useState(false);
   const [quoteResetVersion, setQuoteResetVersion] = useState(0);
+  const [articleKeys, setArticleKeys] = useState([0]);
+  const nextArticleKey = useRef(0);
 
   const lookupIdentity = async (value: typeof emptyQuote, set: (patch: Partial<typeof emptyQuote>) => void) => {
     const digits = identificationDigits(value.identificationNumber);
@@ -5356,18 +5354,19 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
       const selectedSalesPointRateId = salesPointRates.some((rate) => rate.id === v.salesPointRateId)
         ? v.salesPointRateId
         : salesPointRates[0]?.id ?? '';
-      const isBundleQuote = isQuoteBundle(quoteItems, products, productCategories);
+      const selected = (item: typeof emptyQuoteItem) => quoteItemProduct(item, products);
+      const isBundleQuote = isQuoteBundle(quoteItems, quoteItems.flatMap(item => selected(item) ?? []), productCategories);
       const bundleTotal = quoteItems.reduce((sum, item) => sum + Number(item.productPrice || 0), 0);
       const updateItem = (index: number, patch: Partial<typeof emptyQuoteItem>) => {
         const items = quoteItems.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item);
         set({ items, productId: items[0]?.productId ?? '', downPayment: Number(items[0]?.downPayment ?? 0), insurance: Number(items[0]?.insurance ?? 0), administrativeFees: Number(items[0]?.administrativeFees ?? 0), termMonths: Number(items[0]?.termMonths ?? 24), monthlyInterestRate: Number(items[0]?.monthlyInterestRate ?? 2.2) });
       };
-      const updateItemProduct = (index: number, productId: string) => {
-        const selected = products.find((product) => product.id === productId);
+      const updateItemProduct = (index: number, selected?: Product) => {
         const chargeValues = quoteChargeDefaults(selected, activeChargeConcepts);
         const chargeTotals = quoteChargeTotals({ ...emptyQuoteItem, chargeValues }, activeChargeConcepts, selected);
         updateItem(index, {
-          productId,
+          productId: selected?.id ?? '',
+          erpProduct: erpCatalog ? selected : undefined,
           productPrice: selected?.price ?? 0,
           insurance: chargeTotals.insurance,
           administrativeFees: chargeTotals.administrativeFees,
@@ -5382,6 +5381,11 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
       };
       const addItem = () => {
         if (quoteItems.length >= 4) return;
+        if (erpCatalog) {
+          setArticleKeys([...articleKeys, ++nextArticleKey.current]);
+          set({ items: [...quoteItems, { ...emptyQuoteItem }] });
+          return;
+        }
         const bundleCategory = products.find(p => p.id === quoteItems[0]?.productId)?.category;
         const selected = isBundleQuote
           ? products.find(p => p.category === bundleCategory && !quoteItems.some(item => item.productId === p.id)) ?? products.find(p => p.category === bundleCategory)
@@ -5396,11 +5400,13 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
           administrativeFees: chargeTotals.administrativeFees,
           chargeValues
         }];
+        setArticleKeys([...articleKeys, ++nextArticleKey.current]);
         set({ items });
       };
       const removeItem = (index: number) => {
         const items = quoteItems.filter((_, itemIndex) => itemIndex !== index);
         const normalized = items.length ? items : [{ ...emptyQuoteItem, productId: products[0]?.id ?? '' }];
+        setArticleKeys(items.length ? articleKeys.filter((_, itemIndex) => itemIndex !== index) : [++nextArticleKey.current]);
         set({ items: normalized, productId: normalized[0]?.productId ?? '' });
       };
       const resetQuote = () => {
@@ -5412,6 +5418,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
         });
         setIdentityNotice(undefined);
         setConfirmNewQuote(false);
+        setArticleKeys([++nextArticleKey.current]);
         setQuoteResetVersion((version) => version + 1);
       };
       const selectedItems = quoteItems.filter((item) => item.productId);
@@ -5485,16 +5492,19 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
           <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={1}>
             <Box>
               <Typography id="quote-items" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Artículos a cotizar</Typography>
-              <Typography variant="body2" color="text.secondary">Agrega los productos y revisa sus precios y plazos.</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {erpCatalog ? 'Busca artículos en el ERP y consulta su precio y disponibilidad por bodega.' : 'Agrega los productos y revisa sus precios y plazos.'}
+              </Typography>
             </Box>
-            <Button variant="outlined" startIcon={<Add />} disabled={quoteItems.length >= 4 || !products.length} onClick={addItem}>Agregar artículo</Button>
+            <Button variant="outlined" startIcon={<Add />} disabled={quoteItems.length >= 4 || (!erpCatalog && !products.length)} onClick={addItem}>Agregar artículo</Button>
           </Stack>
           {quoteItems.map((item, index) => {
-            const selectedProduct = products.find((product) => product.id === item.productId);
+            const selectedProduct = selected(item);
+            const warehouses = item.erpProduct?.erpWarehouses ?? [];
             const chargeValues = quoteChargeValues(item, activeChargeConcepts, selectedProduct);
             const chargeTotals = quoteChargeTotals({ ...item, chargeValues }, activeChargeConcepts, selectedProduct);
             const simulationItem = { ...item, chargeValues, insurance: chargeTotals.insurance, administrativeFees: chargeTotals.administrativeFees };
-            return <Paper key={index} variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 }, bgcolor: uiSurface }}>
+            return <Paper key={articleKeys[index]} variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 }, bgcolor: uiSurface }}>
               <Stack spacing={1.5}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
                   <Typography component="h3" fontWeight={850}>Artículo {index + 1}</Typography>
@@ -5512,7 +5522,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                   gridAutoRows: 'min-content',
                   minWidth: 0
                 }}>
-                  <Autocomplete
+                  {erpCatalog ? <ErpQuoteProductPicker value={item.erpProduct} onChange={product => updateItemProduct(index, product)} /> : <Autocomplete
                     sx={{ gridColumn: { xs: '1', sm: 'span 2', lg: 'span 2' }, minWidth: 0 }}
                     value={selectedProduct ?? null}
                     options={products}
@@ -5528,7 +5538,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                         : options;
                       return filtered.slice(0, 60);
                     }}
-                    onChange={(_, product) => updateItemProduct(index, product?.id ?? '')}
+                    onChange={(_, product) => updateItemProduct(index, product ?? undefined)}
                     renderInput={(params) => (
                       <TextField
                         {...params}
@@ -5552,13 +5562,33 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                         </Stack>
                       </Box>
                     )}
-                  />
-                  {(item.inventoryChassisNumber || item.inventoryEngineNumber || item.inventoryWarehouseName) && <Alert severity="info" sx={{ gridColumn: { md: '1 / -1' }, py: 0.5 }}>
+                  />}
+                  {erpCatalog && selectedProduct && <Stack spacing={.75} sx={{ gridColumn: { xs: '1', sm: 'span 2' }, minWidth: 0 }}>
+                    {warehouses.length > 0 ? <>
+                      <TextField select label="Bodega (opcional)" value={item.inventoryWarehouseCode} onChange={event => {
+                        const warehouse = warehouses.find(candidate => candidate.code === event.target.value);
+                        updateItem(index, { inventoryWarehouseCode: warehouse?.code ?? '', inventoryWarehouseName: warehouse?.name ?? '' });
+                      }}>
+                        <MenuItem value="">Sin elegir bodega</MenuItem>
+                        {warehouses.map(warehouse => <MenuItem key={warehouse.code} value={warehouse.code} disabled={warehouse.available <= 0}>
+                          {warehouse.name || warehouse.code} ({warehouse.code}) · {warehouse.available.toLocaleString('es-CO')} disponibles
+                        </MenuItem>)}
+                      </TextField>
+                      <Stack direction="row" flexWrap="wrap" gap={.5} aria-label="Disponibilidad por bodega">
+                        {warehouses.map(warehouse => <Chip key={warehouse.code} size="small" variant="outlined"
+                          label={`${warehouse.name || warehouse.code}: ${warehouse.available.toLocaleString('es-CO')}`} />)}
+                      </Stack>
+                    </> : <Typography variant="caption" color="text.secondary">Sin existencias por bodega reportadas por el ERP.</Typography>}
+                  </Stack>}
+                  {!erpCatalog && (item.inventoryChassisNumber || item.inventoryEngineNumber || item.inventoryWarehouseName) && <Alert severity="info" sx={{ gridColumn: { md: '1 / -1' }, py: 0.5 }}>
                     Unidad seleccionada: {item.inventoryWarehouseName || 'Bodega'}{item.inventoryChassisNumber ? ` · Chasis ${item.inventoryChassisNumber}` : ''}{item.inventoryEngineNumber ? ` · Motor ${item.inventoryEngineNumber}` : ''}
                   </Alert>}
                   {!v.isCash && !isBundleQuote && <CurrencyField label="Cuota inicial" value={item.downPayment} onChange={(downPayment) => updateItem(index, { downPayment })} />}
                   {!v.isCash && !isBundleQuote && <CurrencyField label="Cuota extra" value={item.extraPayment} onChange={(extraPayment) => updateItem(index, { extraPayment })} />}
-                  <CurrencyField label="Precio" value={item.productPrice} onChange={(productPrice) => updateItem(index, { productPrice })} />
+                  {erpCatalog ? <TextField size="small" label="Precio del ERP" value={selectedProduct ? erpQuotePrice(item.productPrice) : ''}
+                    slotProps={{ input: { readOnly: true } }} error={Boolean(selectedProduct && !(item.productPrice > 0))}
+                    helperText={selectedProduct && !(item.productPrice > 0) ? 'Registra el precio en el ERP antes de cotizar.' : undefined} />
+                    : <CurrencyField label="Precio" value={item.productPrice} onChange={(productPrice) => updateItem(index, { productPrice })} />}
                   {!v.isCash && !isBundleQuote && <QuoteTermField label="Plazos a cotizar" values={item.terms} maximum={quoteTermLimit(selectedProduct?.category)} onChange={terms => updateItem(index, { terms, termMonths: terms[0] || 0 })} />}
                   {!v.isCash && activeChargeConcepts.map((concept) => <CurrencyField
                     key={concept.id}
@@ -5590,16 +5620,16 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 1.5 }}>
                   <CurrencyField label="Cuota inicial" value={v.bundlePayment.downPayment} onChange={downPayment => set({ bundlePayment: { ...v.bundlePayment, downPayment } })} />
                   <CurrencyField label="Cuota extra" value={v.bundlePayment.extraPayment} onChange={extraPayment => set({ bundlePayment: { ...v.bundlePayment, extraPayment } })} />
-                  <QuoteTermField label="Plazos" values={v.bundlePayment.terms} maximum={Math.min(...quoteItems.map(item => quoteTermLimit(products.find(p => p.id === item.productId)?.category)))} onChange={terms => set({ bundlePayment: { ...v.bundlePayment, terms, termMonths: terms[0] || 0 } })} />
+                  <QuoteTermField label="Plazos" values={v.bundlePayment.terms} maximum={Math.min(...quoteItems.map(item => quoteTermLimit(selected(item)?.category)))} onChange={terms => set({ bundlePayment: { ...v.bundlePayment, terms, termMonths: terms[0] || 0 } })} />
                 </Box>
                 <InitialPaymentPlanEditor item={v.bundlePayment} onChange={patch => set({ bundlePayment: { ...v.bundlePayment, ...patch } })} />
               </>}
               <QuoteSimulationPreview isCash={v.isCash} value={{ ...v.bundlePayment, productPrice: bundleTotal }}
                 bundleItems={quoteItems.map(item => {
-                  const product = products.find(p => p.id === item.productId);
+                  const product = selected(item);
                   return { ...item, ...quoteChargeTotals(item, activeChargeConcepts, product), product };
                 })}
-                selectedProduct={products.find(p => p.id === quoteItems[0]?.productId)} salesPointId={selectedSalesPointId} salesPointRateId={selectedSalesPointRateId} compact />
+                selectedProduct={selected(quoteItems[0])} salesPointId={selectedSalesPointId} salesPointRateId={selectedSalesPointRateId} compact />
             </Stack>
           </Paper>}
           {isBundleQuote && <Alert severity="info">
@@ -5619,14 +5649,16 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
             </Stack>
             {selectedItems.length > 0 ? <Stack component="ul" spacing={.75} sx={{ p: 0, m: 0, listStyle: 'none' }}>
               {selectedItems.map((item, index) => {
-                const product = products.find((entry) => entry.id === item.productId);
+                const product = selected(item);
                 const terms = isBundleQuote ? v.bundlePayment.terms : item.terms;
                 return <Stack component="li" key={`${item.productId}-${index}`} direction={{ xs: 'column', sm: 'row' }} gap={{ xs: .25, sm: 2 }} justifyContent="space-between" sx={{ bgcolor: uiSoft, px: 1.5, py: 1, borderRadius: 1 }}>
                   <Box>
                     <Typography fontWeight={800}>{product ? productName(product) : `Artículo ${index + 1}`}</Typography>
                     {!v.isCash && <Typography variant="caption" color="text.secondary">{terms.length ? `Plazos: ${terms.join(' · ')} cuotas` : 'Plazo por seleccionar'}</Typography>}
                   </Box>
-                  <Typography variant="body2" component="span" sx={{ whiteSpace: 'nowrap' }}>Precio ingresado: <strong>{money(item.productPrice)}</strong></Typography>
+                  <Typography variant="body2" component="span" sx={{ whiteSpace: 'nowrap' }}>
+                    {erpCatalog ? 'Precio del ERP' : 'Precio ingresado'}: <strong>{erpCatalog ? erpQuotePrice(item.productPrice) : money(item.productPrice)}</strong>
+                  </Typography>
                 </Stack>;
               })}
             </Stack> : <Typography color="text.secondary" variant="body2">No hay artículos seleccionados todavía.</Typography>}
@@ -5650,21 +5682,24 @@ function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPoi
   const maxTerm = Math.min(...items.map(item => quoteTermLimit(item.product?.category)));
   const hasPrices = items.every(({ product, productPrice }) => {
     if (Number(productPrice) > 0) return true;
+    if (product?.erpArticleId) return false;
     const branchPrice = isApplianceCategoryName(product?.category) ? product?.salesPointPrices
       ?.filter(price => price.active && price.salesPointId === salesPointId)
       .sort((left, right) => (right.priceValidFrom ?? '').localeCompare(left.priceValidFrom ?? ''))[0]?.price : undefined;
     return Number(branchPrice ?? product?.price) > 0;
   });
   const waitingFor = !selectedProduct?.id || !items.length || items.some(item => !item.product?.id) ? 'Selecciona un producto para ver la cotización.'
-    : !hasPrices ? 'Ingresa el precio para ver la cotización.'
+    : !hasPrices ? items.some(item => item.product?.erpArticleId) ? 'Registra el precio en el ERP y vuelve a seleccionar el producto.' : 'Ingresa el precio para ver la cotización.'
       : !salesPointId ? 'Selecciona la sede para ver la cotización.'
         : !isCash && (!value.terms.length || value.terms.some(term => !Number.isInteger(term) || term < 1 || term > maxTerm))
           ? 'Selecciona un plazo válido para calcular las cuotas.' : '';
   const request = waitingFor ? '' : JSON.stringify({
     isCash,
     terms: isCash ? null : value.terms,
-    items: bundleItems?.map(({ productId, productPrice, insurance, administrativeFees }) => ({ productId, productPrice, insurance, administrativeFees })) ?? null,
-    productId: selectedProduct?.id,
+    items: bundleItems?.map(({ productId, product, productPrice, insurance, administrativeFees }) => ({
+      ...quoteProductRequest(productId, product?.erpArticleId), productPrice, insurance, administrativeFees
+    })) ?? null,
+    ...quoteProductRequest(selectedProduct?.id, selectedProduct?.erpArticleId),
     productPrice: Math.max(Number(value.productPrice) || 0, 0),
     downPayment: isCash ? 0 : quotePayments(value.downPayment, value.extraPayment).downPayment,
     insurance: isCash ? 0 : Number(value.insurance),

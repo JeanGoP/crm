@@ -175,6 +175,8 @@ public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options, ITenant
         modelBuilder.Entity<Producto>().Property(x => x.FichaTecnica).HasMaxLength(1600);
         modelBuilder.Entity<Producto>().HasIndex(x => new { x.EmpresaId, x.Categoria });
         modelBuilder.Entity<Producto>().HasIndex(x => new { x.EmpresaId, x.Referencia });
+        modelBuilder.Entity<Producto>().HasIndex(x => new { x.EmpresaId, x.ErpEmpresaId, x.ErpArticuloId })
+            .IsUnique().HasFilter("[ErpEmpresaId] IS NOT NULL AND [ErpArticuloId] IS NOT NULL");
         modelBuilder.Entity<ProductoFoto>().Property(x => x.NombreArchivo).HasMaxLength(220);
         modelBuilder.Entity<ProductoFoto>().Property(x => x.ContentType).HasMaxLength(80);
         modelBuilder.Entity<ProductoFoto>().HasIndex(x => new { x.EmpresaId, x.ProductoId });

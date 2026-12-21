@@ -16,7 +16,9 @@ public sealed class ErpTokenVerificationController(CrmErpTokenService tokens) : 
         var remote = HttpContext.Connection.RemoteIpAddress;
         if (remote is null || !IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote))
             return Unauthorized();
-        if (input.Path is not ("/api/v1/integrations/crm/companies" or "/api/v1/integrations/crm/approved-credits")
+        var allowed = (input.Method, input.Path) is ("GET", "/api/v1/integrations/crm/companies")
+            or ("POST", "/api/v1/integrations/crm/approved-credits") or ("POST", ErpQuoteCatalog.Path);
+        if (!allowed
             || !tokens.Verify(input.Token, input.Method, input.Path, input.BodyHash))
             return Unauthorized();
         return Ok(new { valid = true });

@@ -104,6 +104,8 @@ public sealed class Archivo : AuditableTenantEntity
 
 public sealed class Producto : AuditableTenantEntity
 {
+    public long? ErpEmpresaId { get; set; }
+    public long? ErpArticuloId { get; set; }
     public string Nombre { get; set; } = string.Empty;
     public string Categoria { get; set; } = "Moto";
     public string Marca { get; set; } = string.Empty;

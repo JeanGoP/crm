@@ -1920,6 +1920,12 @@ namespace CrmSaas.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<long?>("ErpArticuloId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ErpEmpresaId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime?>("FechaActualizacion")
                         .HasColumnType("datetime2");
 
@@ -1990,6 +1996,10 @@ namespace CrmSaas.Infrastructure.Persistence.Migrations
                     b.HasIndex("EmpresaId", "Categoria");
 
                     b.HasIndex("EmpresaId", "Referencia");
+
+                    b.HasIndex("EmpresaId", "ErpEmpresaId", "ErpArticuloId")
+                        .IsUnique()
+                        .HasFilter("[ErpEmpresaId] IS NOT NULL AND [ErpArticuloId] IS NOT NULL");
 
                     b.ToTable("Productos", (string)null);
                 });

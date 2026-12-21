@@ -295,26 +295,22 @@ Esta opcion permite que un administrador suba varios productos al sistema usando
 
 La carga masiva crea productos nuevos o actualiza productos existentes usando la **Referencia** como identificador. Solo los usuarios con rol **Administrador** pueden usar esta opcion.
 
-### Sincronizar productos desde inventario
+### Cotizar artículos del ERP
 
-Cuando la empresa tiene inventario conectado y la sede del usuario tiene bodegas configuradas, el administrador puede alimentar el catalogo desde los articulos existentes en esas bodegas. No se escoge sede manualmente: el sistema usa la sede asignada al usuario conectado.
+Si la empresa tiene un ERP vinculado, no se necesita sincronizar ni importar sus artículos al CRM. El administrador revisa el vínculo en **Configuración → Conexión con el ERP**.
 
-1. Entre a **Productos**.
-2. En **Carga masiva de productos**, presione **Sincronizar inventario**.
-3. El sistema revisa solo los articulos con existencia en las bodegas configuradas para la sede del usuario.
-4. El sistema identifica cada producto por la combinacion de **codigo y presentacion**.
-5. Si esa referencia ya existe en el catalogo, la deja activa para que pueda usarse en cotizaciones.
-6. Si la referencia no existe, crea el producto activo aunque quede pendiente completar precio o datos comerciales.
-7. Si ya existia un producto con el mismo codigo y precio configurado, el nuevo producto puede tomar ese precio como base.
-8. Edite el producto creado, complete precio, categoria, marca, modelo, cargos o foto si aplica.
+1. En el ERP, vaya a **Ventas → Lista de precios** para actualizar el precio de venta. Puede editarlo en pantalla o cargar un Excel y revisar los cambios antes de aplicarlos.
+2. En el CRM, abra una **Nueva cotización** y busque el artículo por código o nombre. Aparecen las bodegas con existencias de la empresa vinculada, aunque sean de otra sede.
+3. Seleccione el artículo. La cotización toma el precio de lista del ERP; ese valor no se edita en el CRM. Los descuentos y demás condiciones de pago conservan su propio manejo.
+4. Guarde la cotización. Si el precio o la disponibilidad cambiaron, seleccione de nuevo el artículo o elija otra bodega con existencias. Una cotización no reserva inventario y las cotizaciones anteriores conservan el precio con el que se guardaron.
 
-Los productos sincronizados quedan activos automaticamente. Si un producto no tiene precio, tambien puede usarse en cotizacion; en ese caso, el asesor debe digitar el precio comercial al momento de cotizar.
+Ejemplo: si una nevera no tiene existencias en Montelíbano, pero sí en otra bodega de la misma empresa, el asesor puede cotizarla sin cambiar la sede de la cotización.
 
-El listado de productos tambien respeta esta regla: cuando hay inventario conectado, se muestran los productos que existen en las bodegas permitidas para la sede correspondiente.
+Las fichas, fotos y cargos comerciales ya registrados en el CRM se conservan. Las empresas sin ERP vinculado siguen usando sus productos locales y pueden cargarlos por CSV.
 
 ### Recomendacion de uso
 
-Mantenga precios, modelos, cargos, vigencias y estados actualizados. Una cotizacion depende de que el producto tenga informacion correcta.
+Mantenga los modelos, fotos y cargos comerciales actualizados. Si su empresa usa el ERP, administre allí los precios y las existencias.
 
 ## 10. Inventario comercial
 

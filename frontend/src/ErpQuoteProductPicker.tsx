@@ -1,0 +1,102 @@
+import { useEffect, useState } from 'react';
+import { Alert, Autocomplete, Box, Button, Stack, TextField, Typography } from '@mui/material';
+import { api } from './api';
+import type { Product } from './types';
+
+const minSearchLength = 2;
+const priceFormat = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 2 });
+const productLabel = (item: Product) => [item.name || item.model || item.reference, item.reference, item.color]
+  .filter((part, index, parts) => part && parts.indexOf(part) === index).join(' · ');
+
+export function erpQuotePrice(price: number) {
+  return Number.isFinite(price) && price > 0 ? priceFormat.format(price) : 'Sin precio';
+}
+
+type SearchResult = { query: string; attempt: number; options: Product[]; failed?: true };
+
+export function ErpQuoteProductPicker({ value, onChange }: {
+  value?: Product;
+  onChange: (item?: Product) => void;
+}) {
+  const [input, setInput] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<SearchResult>();
+  const [open, setOpen] = useState(false);
+  const query = input.trim();
+  const canSearch = query.length >= minSearchLength;
+  const current = canSearch && result?.query === query && result.attempt === attempt ? result : undefined;
+  const options = current?.options ?? (value && !canSearch ? [value] : []);
+
+  useEffect(() => {
+    if (!canSearch) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      api.get<Product[]>('/api/quotes/erp-catalog', {
+        params: { q: query },
+        signal: controller.signal,
+        timeout: 15000
+      })
+        .then(({ data }) => {
+          if (!controller.signal.aborted) {
+            const options = Array.isArray(data) ? data.filter(item => typeof item.erpArticleId === 'string' && item.erpArticleId.length > 0) : [];
+            setResult({ query, attempt, options });
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setResult({ query, attempt, options: [], failed: true });
+        });
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, canSearch, attempt]);
+
+  return <Stack spacing={.75} sx={{ gridColumn: { xs: '1', sm: 'span 2' }, minWidth: 0 }}>
+    <Autocomplete
+      open={open && !current?.failed}
+      onOpen={() => setOpen(true)}
+      onClose={() => setOpen(false)}
+      value={value ?? null}
+      options={options}
+      loading={canSearch && !current}
+      loadingText="Buscando en el ERP…"
+      clearOnBlur={false}
+      noOptionsText={!canSearch ? 'Escribe al menos 2 caracteres.' : current?.failed ? 'No se pudo consultar el catálogo.' : 'No encontramos artículos en el ERP.'}
+      isOptionEqualToValue={(option, item) => option.erpArticleId === item.erpArticleId}
+      getOptionLabel={productLabel}
+      getOptionKey={option => option.erpArticleId ?? option.id}
+      filterOptions={items => items}
+      onInputChange={(_, next, reason) => {
+        setInput(reason === 'input' ? next : '');
+        if (reason === 'input' && next.trim() !== query) setResult(undefined);
+      }}
+      onChange={(_, product) => {
+        setInput('');
+        setResult(undefined);
+        onChange(product ?? undefined);
+      }}
+      renderInput={params => <TextField {...params} label="Producto del ERP" placeholder="Buscar por nombre o referencia"
+        inputProps={{ ...params.inputProps, maxLength: 100 }}
+        helperText={!value ? 'Escribe al menos 2 caracteres para buscar.' : input ? `Seleccionado: ${productLabel(value)}` : undefined} />}
+      renderOption={(props, product) => {
+        const { key, ...optionProps } = props;
+        return <Box component="li" key={key} {...optionProps} sx={{ gap: 1.25 }}>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography variant="body2" fontWeight={800} noWrap>{product.name || product.model || product.reference}</Typography>
+            <Typography variant="caption" color="text.secondary" noWrap display="block">
+              {[product.reference, product.category, product.color].filter(Boolean).join(' · ')}
+            </Typography>
+          </Box>
+          <Typography fontWeight={800} variant="body2">{erpQuotePrice(product.price)}</Typography>
+        </Box>;
+      }}
+    />
+    {current?.failed && <Alert severity="warning" action={<Button color="inherit" size="small" onMouseDown={event => event.preventDefault()} onClick={() => {
+      setOpen(true);
+      setAttempt(value => value + 1);
+    }}>Reintentar</Button>}>
+      No se pudo consultar el catálogo del ERP. Los artículos que ya seleccionaste se conservan.
+    </Alert>}
+  </Stack>;
+}

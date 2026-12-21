@@ -18,7 +18,7 @@ namespace CrmSaas.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/products")]
-public sealed class ProductsController(CrmDbContext db, IConfiguration configuration, ITenantContext tenantContext) : ControllerBase
+public sealed class ProductsController(CrmDbContext db, IConfiguration configuration, ITenantContext tenantContext, CrmSaas.Api.Services.ErpQuoteCatalog erpCatalog) : ControllerBase
 {
     private const string ExternalInventoryCategory = "Inventario externo";
     private const int MaxExternalInventorySyncRows = 1500;
@@ -49,13 +49,14 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
     [HttpGet]
     public async Task<ActionResult<IReadOnlyCollection<ProductDto>>> Get(CancellationToken cancellationToken)
     {
-        var inventoryConfig = await GetCurrentUserInventoryConfigAsync(cancellationToken);
         var query = db.Productos
             .Include(x => x.Fotos)
             .Include(x => x.PreciosPorSede).ThenInclude(x => x.PuntoVenta)
             .AsQueryable();
 
-        if (!string.IsNullOrWhiteSpace(inventoryConfig.DatabaseName))
+        var hasErpCatalog = await erpCatalog.CompanyAsync(cancellationToken) is not null;
+        var inventoryConfig = hasErpCatalog ? null : await GetCurrentUserInventoryConfigAsync(cancellationToken);
+        if (inventoryConfig is not null && !string.IsNullOrWhiteSpace(inventoryConfig.DatabaseName))
         {
             if (inventoryConfig.AllowedWarehouses.Count == 0)
             {
@@ -215,111 +216,6 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
         }
 
         return Ok(new { created, updated, errors, totalErrors = errors.Count });
-    }
-
-    [HttpPost("sync-external-inventory")]
-    [Authorize(Roles = "Administrador")]
-    public async Task<ActionResult<ProductInventorySyncResultDto>> SyncExternalInventory(CancellationToken cancellationToken)
-    {
-        var inventoryConfig = await GetCurrentUserInventoryConfigAsync(cancellationToken);
-        var warnings = new List<string>();
-        if (string.IsNullOrWhiteSpace(inventoryConfig.DatabaseName))
-        {
-            return BadRequest(new { detail = "Configure primero la base de datos de inventario en la empresa." });
-        }
-
-        if (inventoryConfig.AllowedWarehouses.Count == 0)
-        {
-            return BadRequest(new { detail = "Configure bodegas de inventario en la sede asignada al usuario o en las sedes activas de la empresa." });
-        }
-
-        var externalProducts = await ReadExternalInventoryProductsAsync(inventoryConfig, cancellationToken);
-        if (externalProducts.Count == 0)
-        {
-            return Ok(new ProductInventorySyncResultDto(0, 0, 0, 0, ["No se encontraron productos con existencia en las bodegas configuradas."]));
-        }
-
-        var references = externalProducts.Select(x => x.Reference).ToArray();
-        var codeReferences = externalProducts.Select(x => x.Code).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var existingProducts = await db.Productos
-            .Where(x => references.Contains(x.Referencia) || codeReferences.Contains(x.Referencia))
-            .ToListAsync(cancellationToken);
-        var existingProductsByReference = existingProducts
-            .GroupBy(x => x.Referencia, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
-        var templateProductsByCode = existingProducts
-            .Where(x => codeReferences.Contains(x.Referencia))
-            .GroupBy(x => x.Referencia, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
-        var existingSet = existingProductsByReference.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var category = await EnsureExternalInventoryCategoryAsync(cancellationToken);
-        var created = 0;
-        var existing = 0;
-        var skipped = 0;
-        var activated = 0;
-        foreach (var item in externalProducts)
-        {
-            if (string.IsNullOrWhiteSpace(item.Reference))
-            {
-                skipped++;
-                continue;
-            }
-
-            if (existingSet.Contains(item.Reference))
-            {
-                var existingProduct = existingProductsByReference[item.Reference];
-                if (!existingProduct.Activo)
-                {
-                    existingProduct.Activo = true;
-                    activated++;
-                }
-
-                existing++;
-                continue;
-            }
-
-            templateProductsByCode.TryGetValue(item.Code, out var template);
-            var inheritedPrice = template?.Precio ?? 0;
-            var product = new Producto
-            {
-                Nombre = item.Name,
-                Categoria = string.IsNullOrWhiteSpace(template?.Categoria) ? category.Nombre : template.Categoria,
-                Marca = string.IsNullOrWhiteSpace(template?.Marca) ? GuessBrand(item.Name) : template.Marca,
-                Modelo = string.IsNullOrWhiteSpace(template?.Modelo) ? item.Name : template.Modelo,
-                Linea = template?.Linea,
-                Version = template?.Version,
-                Referencia = item.Reference,
-                Descripcion = NormalizeOptional(item.Presentation),
-                Color = NormalizeOptional(item.Presentation),
-                Precio = inheritedPrice,
-                Soat = template?.Soat ?? 0,
-                Matricula = template?.Matricula ?? 0,
-                Impuestos = template?.Impuestos ?? 0,
-                FichaTecnica = BuildExternalInventoryTechnicalSheet(item, template?.FichaTecnica),
-                VigenteDesde = template?.VigenteDesde,
-                Activo = true
-            };
-            db.Productos.Add(product);
-            existingSet.Add(item.Reference);
-            created++;
-        }
-
-        if (created > 0 || activated > 0)
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-
-        if (created >= MaxExternalInventorySyncRows)
-        {
-            warnings.Add("Se alcanzo el limite de sincronizacion. Si faltan productos, revise filtros o bodegas configuradas.");
-        }
-        if (activated > 0)
-        {
-            warnings.Add($"Productos reactivados por tener precio: {activated}.");
-        }
-
-        return Ok(new ProductInventorySyncResultDto(created, existing, skipped, created, warnings));
     }
 
     [HttpPost]
@@ -613,30 +509,6 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
             ?? throw new ValidationException("La categoria no existe o esta inactiva. Creela primero en Configuracion.");
     }
 
-    private async Task<CategoriaProducto> EnsureExternalInventoryCategoryAsync(CancellationToken cancellationToken)
-    {
-        var category = await db.CategoriasProducto.FirstOrDefaultAsync(x => x.Nombre == ExternalInventoryCategory, cancellationToken);
-        if (category is not null)
-        {
-            if (!category.Activa)
-            {
-                category.Activa = true;
-            }
-
-            return category;
-        }
-
-        category = new CategoriaProducto
-        {
-            Nombre = ExternalInventoryCategory,
-            Descripcion = "Productos creados automaticamente desde el inventario externo.",
-            CotizarComoPaquete = false,
-            Activa = true
-        };
-        db.CategoriasProducto.Add(category);
-        return category;
-    }
-
     private async Task<ExternalInventoryProductConfig> GetCurrentUserInventoryConfigAsync(CancellationToken cancellationToken)
     {
         if (tenantContext.EmpresaId is not Guid companyId)
@@ -792,25 +664,6 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
     {
         var value = ReadString(reader, name);
         return string.IsNullOrWhiteSpace(value) ? null : value;
-    }
-
-    private static string GuessBrand(string value)
-    {
-        var first = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
-        return string.IsNullOrWhiteSpace(first) ? "Inventario" : first;
-    }
-
-    private static string? BuildExternalInventoryTechnicalSheet(ExternalInventoryProductRow item, string? templateTechnicalSheet = null)
-    {
-        var parts = new List<string>();
-        parts.Add($"Codigo inventario: {item.Code}");
-        if (!string.IsNullOrWhiteSpace(item.Presentation)) parts.Add($"Presentacion: {item.Presentation}");
-        parts.Add($"Existencia al sincronizar: {item.Quantity}");
-        if (!string.IsNullOrWhiteSpace(templateTechnicalSheet))
-        {
-            parts.Add(templateTechnicalSheet.Trim());
-        }
-        return string.Join(Environment.NewLine, parts);
     }
 
     private static string InventoryProductReference(string code, string? presentation)

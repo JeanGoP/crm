@@ -8,6 +8,7 @@ using CrmSaas.Infrastructure.Persistence;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Text.Json;
@@ -17,9 +18,36 @@ namespace CrmSaas.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/quotes")]
-public sealed class QuotesController(CrmDbContext db, ITenantContext tenantContext, QuoteWhatsAppService whatsApp) : ControllerBase
+public sealed class QuotesController(CrmDbContext db, ITenantContext tenantContext, QuoteWhatsAppService whatsApp, ErpQuoteCatalog erpCatalog) : ControllerBase
 {
     private const string AutomaticFollowUpTitle = "Llamar al cliente mañana";
+
+    [HttpGet("erp-catalog/status")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ErpCatalogStatus(CancellationToken ct) =>
+        Ok(new { enabled = await erpCatalog.CompanyAsync(ct) is not null });
+
+    [HttpGet("erp-catalog")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> SearchErpCatalog([FromQuery] string? q, CancellationToken ct)
+    {
+        var company = await erpCatalog.CompanyAsync(ct);
+        if (company is null) return NotFound(new { detail = "Esta empresa no tiene un catálogo ERP vinculado." });
+        if (q?.Length > 100) return BadRequest(new { detail = "La búsqueda no puede superar 100 caracteres." });
+        var results = await erpCatalog.SearchAsync(company, q, ct);
+        return Ok(results.Select(match => new
+        {
+            id = match.IsNew ? $"erp:{match.Article.Id}" : match.Product.Id.ToString(),
+            erpArticleId = match.Article.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            name = match.Article.Name, category = match.Product.Categoria,
+            brand = match.Article.Brand ?? match.Product.Marca, model = match.Product.Modelo,
+            line = match.Product.Linea, version = match.Product.Version, reference = match.Article.Code,
+            description = match.Product.Descripcion, engineCc = match.Product.Cilindraje, year = match.Product.Anio,
+            color = match.Product.Color, price = match.Article.Price ?? 0, soat = match.Product.Soat,
+            registrationFee = match.Product.Matricula, taxes = match.Product.Impuestos, active = true,
+            photos = Array.Empty<object>(), salesPointPrices = Array.Empty<object>(), erpWarehouses = match.Article.Warehouses
+        }));
+    }
 
     [HttpGet("whatsapp")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -214,12 +242,26 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
         if (requestedItems.Count == 0) throw new ValidationException("Debe seleccionar al menos un producto para cotizar.");
         if (requestedItems.Count > 4) throw new ValidationException("Puede comparar maximo 4 productos por cotizacion.");
 
-        var productIds = requestedItems.Select(x => x.ProductId).Distinct().ToArray();
-        var products = await db.Productos
-            .Include(x => x.PreciosPorSede)
-            .Where(x => productIds.Contains(x.Id) && x.Activo)
-            .ToDictionaryAsync(x => x.Id, cancellationToken);
-        if (products.Count != productIds.Length) throw new KeyNotFoundException("Uno de los productos no existe o esta inactivo.");
+        var erpCompany = await erpCatalog.CompanyAsync(cancellationToken);
+        var erpProducts = await erpCatalog.ResolveAsync(erpCompany, requestedItems.Select(x => (x.ErpArticleId, x.ProductId)).ToArray(), cancellationToken);
+        Dictionary<Guid, Producto> products;
+        if (erpCompany is null)
+        {
+            var ids = requestedItems.Select(x => x.ProductId).Distinct().ToArray();
+            products = await LoadLocalProductsAsync(ids, cancellationToken);
+        }
+        else
+        {
+            requestedItems = requestedItems.Select(item =>
+            {
+                var match = erpProducts[ErpQuoteCatalog.ParseId(item.ErpArticleId)];
+                var warehouse = ErpQuoteCatalog.VerifyAvailability(match.Article, item.InventoryWarehouseCode);
+                return item with { ProductId = match.Product.Id, ProductPrice = ErpQuoteCatalog.VerifyPrice(match.Article, item.ProductPrice),
+                    InventoryWarehouseCode = warehouse?.Code, InventoryWarehouseName = warehouse?.Name,
+                    InventoryPresentation = null, InventorySerialNumber = null, InventoryEngineNumber = null, InventoryChassisNumber = null };
+            }).ToList();
+            products = erpProducts.Values.ToDictionary(x => x.Product.Id, x => x.Product);
+        }
         var categories = products.Values.Select(x => x.Categoria.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var quoteCategory = categories.Count == 1 ? categories[0] : null;
         var quoteAsBundle = !string.IsNullOrWhiteSpace(quoteCategory)
@@ -460,6 +502,20 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
 
         quote.Negocio = deal;
         quote.NegocioId = deal.Id;
+        if (erpCompany is not null)
+        {
+            foreach (var match in erpProducts.Values)
+            {
+                if (match.IsNew) db.Productos.Add(match.Product);
+                else if (!match.Product.ErpArticuloId.HasValue)
+                {
+                    db.Productos.Attach(match.Product);
+                    match.Product.ErpEmpresaId = erpCompany.Id;
+                    match.Product.ErpArticuloId = match.Article.Id;
+                }
+                else db.Productos.Attach(match.Product);
+            }
+        }
         quote.Producto = product;
         foreach (var item in quote.Items) item.Producto = products[item.ProductoId];
         db.Cotizaciones.Add(quote);
@@ -468,7 +524,12 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
         var whatsAppStatus = dto.SendByWhatsApp
             ? whatsApp.Queue(tenantContext.EmpresaId, ToDto(quote), dto.PhoneCountryCode, dto.PhoneNumber, dto.IsCash)
             : null;
-        await db.SaveChangesAsync(cancellationToken);
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateException error) when (erpCompany is not null && error.InnerException is SqlException { Number: 2601 or 2627 } sql
+            && sql.Message.Contains("IX_Productos_EmpresaId_ErpEmpresaId_ErpArticuloId", StringComparison.Ordinal))
+        {
+            throw new ErpCatalogChangedException("Otro asesor vinculó este artículo al mismo tiempo. Vuelve a guardar la cotización.");
+        }
 
         return Ok(ToDto(quote) with { WhatsAppStatus = whatsAppStatus });
     }
@@ -477,17 +538,33 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
     public async Task<ActionResult<QuoteSimulationResultDto>> Simulate(QuoteSimulationDto dto, CancellationToken cancellationToken)
     {
         if (dto.IsCash) dto = dto with { DownPayment = 0, Insurance = 0, AdministrativeFees = 0, TermMonths = 0, MonthlyInterestRate = 0, SalesPointRateId = null };
-        if (dto.ProductId == Guid.Empty) throw new ValidationException("Debe seleccionar un producto.");
+        if (dto.Items is null && dto.ProductId == Guid.Empty && string.IsNullOrWhiteSpace(dto.ErpArticleId))
+            throw new ValidationException("Debe seleccionar un producto.");
         if (dto.DownPayment < 0) throw new ValidationException("La cuota inicial no puede ser negativa.");
         if (dto.Insurance < 0) throw new ValidationException("El seguro no puede ser negativo.");
         if (dto.AdministrativeFees < 0) throw new ValidationException("Los gastos administrativos no pueden ser negativos.");
         if (!dto.IsCash && dto.Terms is null && dto.TermMonths <= 0) throw new ValidationException("El plazo debe ser mayor a cero.");
 
-        var sources = dto.Items?.ToList() ?? [new QuoteSimulationItemDto(dto.ProductId, dto.ProductPrice, dto.Insurance, dto.AdministrativeFees)];
+        var sources = dto.Items?.ToList() ?? [new QuoteSimulationItemDto(dto.ProductId, dto.ProductPrice, dto.Insurance, dto.AdministrativeFees, dto.ErpArticleId)];
         if (sources.Count == 0 || sources.Count > 4) throw new ValidationException("Seleccione entre uno y cuatro articulos.");
-        var ids = sources.Select(x => x.ProductId).Distinct().ToArray();
-        var products = await db.Productos.Include(x => x.PreciosPorSede).Where(x => ids.Contains(x.Id) && x.Activo).ToDictionaryAsync(x => x.Id, cancellationToken);
-        if (products.Count != ids.Length) throw new KeyNotFoundException("Producto no encontrado o inactivo.");
+        var erpCompany = await erpCatalog.CompanyAsync(cancellationToken);
+        var erpProducts = await erpCatalog.ResolveAsync(erpCompany, sources.Select(x => (x.ErpArticleId, x.ProductId)).ToArray(), cancellationToken);
+        Dictionary<Guid, Producto> products;
+        if (erpCompany is null)
+        {
+            var ids = sources.Select(x => x.ProductId).Distinct().ToArray();
+            products = await LoadLocalProductsAsync(ids, cancellationToken);
+        }
+        else
+        {
+            sources = sources.Select(item =>
+            {
+                var match = erpProducts[ErpQuoteCatalog.ParseId(item.ErpArticleId)];
+                ErpQuoteCatalog.VerifyAvailability(match.Article, null);
+                return item with { ProductId = match.Product.Id, ProductPrice = ErpQuoteCatalog.VerifyPrice(match.Article, item.ProductPrice) };
+            }).ToList();
+            products = erpProducts.Values.ToDictionary(x => x.Product.Id, x => x.Product);
+        }
         var selectedTerms = dto.IsCash ? [] : ResolveTerms(dto.Terms, dto.TermMonths,
             products.Values.Any(x => IsApplianceCategory(x.Categoria)) ? "Electrodomesticos" : string.Empty);
         if (!dto.IsCash) dto = dto with { TermMonths = selectedTerms[0] };
@@ -779,12 +856,19 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
     {
         if (dto.Items is { Count: > 0 })
         {
-            return dto.Items.Where(x => x.ProductId != Guid.Empty).ToList();
+            return dto.Items.Where(x => x.ProductId != Guid.Empty || !string.IsNullOrEmpty(x.ErpArticleId)).ToList();
         }
 
-        return dto.ProductId == Guid.Empty
+        return dto.ProductId == Guid.Empty && string.IsNullOrEmpty(dto.ErpArticleId)
             ? []
-            : [new CreateQuoteItemDto(dto.ProductId, 0, dto.DownPayment, dto.DownPayment, [], dto.Insurance, dto.AdministrativeFees, dto.TermMonths, dto.MonthlyInterestRate)];
+            : [new CreateQuoteItemDto(dto.ProductId, 0, dto.DownPayment, dto.DownPayment, [], dto.Insurance, dto.AdministrativeFees, dto.TermMonths, dto.MonthlyInterestRate, ErpArticleId: dto.ErpArticleId)];
+    }
+
+    private async Task<Dictionary<Guid, Producto>> LoadLocalProductsAsync(Guid[] ids, CancellationToken ct)
+    {
+        var products = await db.Productos.Include(x => x.PreciosPorSede).Where(x => ids.Contains(x.Id) && x.Activo).ToDictionaryAsync(x => x.Id, ct);
+        if (products.Count != ids.Length) throw new KeyNotFoundException("Uno de los productos no existe o está inactivo.");
+        return products;
     }
 
     private static CreateQuoteItemDto NormalizeCashItem(CreateQuoteItemDto item) =>
