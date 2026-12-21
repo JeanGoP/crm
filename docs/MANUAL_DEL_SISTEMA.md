@@ -301,8 +301,8 @@ Si la empresa tiene un ERP vinculado, no se necesita sincronizar ni importar sus
 
 1. En el ERP, vaya a **Ventas → Lista de precios** para actualizar el precio de venta. Puede editarlo en pantalla o cargar un Excel y revisar los cambios antes de aplicarlos.
 2. En el CRM, abra una **Nueva cotización** y busque el artículo por código o nombre. Aparecen las bodegas con existencias de la empresa vinculada, aunque sean de otra sede.
-3. Seleccione el artículo. La cotización toma el precio de lista del ERP; ese valor no se edita en el CRM. Los descuentos y demás condiciones de pago conservan su propio manejo.
-4. Guarde la cotización. Si el precio o la disponibilidad cambiaron, seleccione de nuevo el artículo o elija otra bodega con existencias. Una cotización no reserva inventario y las cotizaciones anteriores conservan el precio con el que se guardaron.
+3. Seleccione el artículo. **Precio a cotizar** se llena con el precio de lista del ERP; puede corregirlo para esta cotización. El precio de lista permanece visible como referencia. Si el ERP no tiene precio de lista, ingrese el precio manualmente. Esto no modifica el ERP ni reemplaza los descuentos configurados.
+4. Guarde la cotización. Si usó el precio de lista y cambió en el ERP, vuelva a seleccionar el artículo. Si la bodega ya no tiene disponibilidad, elija otra. Una cotización no reserva inventario y las cotizaciones anteriores conservan el precio con el que se guardaron.
 
 Ejemplo: si una nevera no tiene existencias en Montelíbano, pero sí en otra bodega de la misma empresa, el asesor puede cotizarla sin cambiar la sede de la cotización.
 

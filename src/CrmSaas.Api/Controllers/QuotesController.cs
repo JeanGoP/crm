@@ -256,7 +256,7 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
             {
                 var match = erpProducts[ErpQuoteCatalog.ParseId(item.ErpArticleId)];
                 var warehouse = ErpQuoteCatalog.VerifyAvailability(match.Article, item.InventoryWarehouseCode);
-                return item with { ProductId = match.Product.Id, ProductPrice = ErpQuoteCatalog.VerifyPrice(match.Article, item.ProductPrice),
+                return item with { ProductId = match.Product.Id, ProductPrice = ErpQuoteCatalog.ResolvePrice(match.Article, item.ProductPrice, item.UseManualPrice),
                     InventoryWarehouseCode = warehouse?.Code, InventoryWarehouseName = warehouse?.Name,
                     InventoryPresentation = null, InventorySerialNumber = null, InventoryEngineNumber = null, InventoryChassisNumber = null };
             }).ToList();
@@ -545,7 +545,7 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
         if (dto.AdministrativeFees < 0) throw new ValidationException("Los gastos administrativos no pueden ser negativos.");
         if (!dto.IsCash && dto.Terms is null && dto.TermMonths <= 0) throw new ValidationException("El plazo debe ser mayor a cero.");
 
-        var sources = dto.Items?.ToList() ?? [new QuoteSimulationItemDto(dto.ProductId, dto.ProductPrice, dto.Insurance, dto.AdministrativeFees, dto.ErpArticleId)];
+        var sources = dto.Items?.ToList() ?? [new QuoteSimulationItemDto(dto.ProductId, dto.ProductPrice, dto.Insurance, dto.AdministrativeFees, dto.ErpArticleId, dto.UseManualPrice)];
         if (sources.Count == 0 || sources.Count > 4) throw new ValidationException("Seleccione entre uno y cuatro articulos.");
         var erpCompany = await erpCatalog.CompanyAsync(cancellationToken);
         var erpProducts = await erpCatalog.ResolveAsync(erpCompany, sources.Select(x => (x.ErpArticleId, x.ProductId)).ToArray(), cancellationToken);
@@ -561,7 +561,7 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
             {
                 var match = erpProducts[ErpQuoteCatalog.ParseId(item.ErpArticleId)];
                 ErpQuoteCatalog.VerifyAvailability(match.Article, null);
-                return item with { ProductId = match.Product.Id, ProductPrice = ErpQuoteCatalog.VerifyPrice(match.Article, item.ProductPrice) };
+                return item with { ProductId = match.Product.Id, ProductPrice = ErpQuoteCatalog.ResolvePrice(match.Article, item.ProductPrice, item.UseManualPrice) };
             }).ToList();
             products = erpProducts.Values.ToDictionary(x => x.Product.Id, x => x.Product);
         }
@@ -861,7 +861,8 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
 
         return dto.ProductId == Guid.Empty && string.IsNullOrEmpty(dto.ErpArticleId)
             ? []
-            : [new CreateQuoteItemDto(dto.ProductId, 0, dto.DownPayment, dto.DownPayment, [], dto.Insurance, dto.AdministrativeFees, dto.TermMonths, dto.MonthlyInterestRate, ErpArticleId: dto.ErpArticleId)];
+            : [new CreateQuoteItemDto(dto.ProductId, dto.ProductPrice, dto.DownPayment, dto.DownPayment, [], dto.Insurance, dto.AdministrativeFees,
+                dto.TermMonths, dto.MonthlyInterestRate, ErpArticleId: dto.ErpArticleId, UseManualPrice: dto.UseManualPrice)];
     }
 
     private async Task<Dictionary<Guid, Producto>> LoadLocalProductsAsync(Guid[] ids, CancellationToken ct)

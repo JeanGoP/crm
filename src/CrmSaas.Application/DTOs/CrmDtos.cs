@@ -241,8 +241,10 @@ public sealed record QuoteSimulationDto(
     bool IsCash = false,
     IReadOnlyCollection<QuoteSimulationItemDto>? Items = null,
     IReadOnlyCollection<int>? Terms = null,
-    string? ErpArticleId = null);
-public sealed record QuoteSimulationItemDto(Guid ProductId, decimal ProductPrice, decimal Insurance, decimal AdministrativeFees, string? ErpArticleId = null);
+    string? ErpArticleId = null,
+    bool UseManualPrice = false);
+public sealed record QuoteSimulationItemDto(Guid ProductId, decimal ProductPrice, decimal Insurance, decimal AdministrativeFees,
+    string? ErpArticleId = null, bool UseManualPrice = false);
 public sealed record QuoteBundlePaymentDto(decimal DownPayment, decimal InitialPaymentPaidToday,
     IReadOnlyCollection<QuoteInitialPaymentDto>? InitialPaymentSchedule, int TermMonths, decimal MonthlyInterestRate,
     IReadOnlyCollection<int>? Terms = null);
@@ -328,7 +330,8 @@ public sealed record CreateQuoteItemDto(
     string? InventoryEngineNumber = null,
     string? InventoryChassisNumber = null,
     IReadOnlyCollection<int>? Terms = null,
-    string? ErpArticleId = null);
+    string? ErpArticleId = null,
+    bool UseManualPrice = false);
 
 public sealed record QuoteDto(
     Guid Id,
@@ -413,7 +416,9 @@ public sealed record CreateQuoteDto(
     bool IsCash = false,
     QuoteBundlePaymentDto? BundlePayment = null,
     bool SendByWhatsApp = false,
-    string? ErpArticleId = null);
+    string? ErpArticleId = null,
+    decimal ProductPrice = 0,
+    bool UseManualPrice = false);
 
 public sealed record ColombianIdentityLookupDto(
     string DocumentNumber,

@@ -40,12 +40,12 @@ import ChevronRight from '@mui/icons-material/ChevronRight';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import { AxiosError } from 'axios';
 import { api } from './api';
-import { quotePayments, isQuoteBundle, quoteTermLimit, quoteCustomerName, currencyInputValue, updateQuoteTerms } from './quotePayments';
+import { quotePayments, isQuoteBundle, quoteTermLimit, quoteCustomerName, currencyInputValue, updateQuoteTerms, validErpQuotePrice } from './quotePayments';
 import { findDuplicateCreditPhones, duplicateCreditPhoneMessage, creditPhoneFieldError } from './creditPhones';
 import { QuotesTable } from './QuotesTable';
 import { QuoteFollowUpDialog, type QuoteFollowUp } from './QuoteFollowUpDialog';
 import { QuoteWhatsAppStatus } from './QuoteWhatsAppStatus';
-import { ErpQuoteProductPicker, erpQuotePrice } from './ErpQuoteProductPicker';
+import { ErpQuotePriceField, ErpQuoteProductPicker, erpQuotePrice } from './ErpQuoteProductPicker';
 import { CustomersTable } from './CustomersTable';
 import { CompactRecordsTable } from './CompactRecordsTable';
 import { CreditFormDetailsFields, type CreditFormDetails } from './CreditFormDetailsFields';
@@ -1668,8 +1668,8 @@ function NewQuotePage() {
     const selected = (item: typeof emptyQuoteItem) => quoteItemProduct(item, products);
     if (erpCatalog && payload.items.some(item => !item.erpProduct?.erpArticleId))
       throw new Error('Selecciona un producto del ERP en cada fila o quita las filas vacías.');
-    if (erpCatalog && payload.items.some(item => !(Number.isFinite(item.productPrice) && item.productPrice > 0)))
-      throw new Error('No puedes cotizar artículos sin precio en el ERP. Registra el precio en el ERP y vuelve a seleccionarlos.');
+    if (erpCatalog && payload.items.some(item => !validErpQuotePrice(item.productPrice)))
+      throw new Error('Ingresa un precio válido y mayor a cero por cada artículo.');
     const bundle = isQuoteBundle(payload.items, payload.items.flatMap(item => selected(item) ?? []), productCategories);
     const globalPayment = payload.bundlePayment;
     if (bundle && !payload.isCash) {
@@ -1694,6 +1694,7 @@ function NewQuotePage() {
         return {
           ...quoteProductRequest(item.productId, product?.erpArticleId),
           productPrice: Number(item.productPrice),
+          useManualPrice: Boolean(product?.erpArticleId && item.productPrice !== product.price),
           downPayment: payload.isCash ? 0 : quotePayments(item.downPayment, item.extraPayment).downPayment,
           initialPaymentPaidToday: payload.isCash ? 0 : Number(item.downPayment),
           initialPaymentSchedule: (payload.isCash ? [] : item.initialPaymentSchedule ?? [])
@@ -5585,9 +5586,8 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                   </Alert>}
                   {!v.isCash && !isBundleQuote && <CurrencyField label="Cuota inicial" value={item.downPayment} onChange={(downPayment) => updateItem(index, { downPayment })} />}
                   {!v.isCash && !isBundleQuote && <CurrencyField label="Cuota extra" value={item.extraPayment} onChange={(extraPayment) => updateItem(index, { extraPayment })} />}
-                  {erpCatalog ? <TextField size="small" label="Precio del ERP" value={selectedProduct ? erpQuotePrice(item.productPrice) : ''}
-                    slotProps={{ input: { readOnly: true } }} error={Boolean(selectedProduct && !(item.productPrice > 0))}
-                    helperText={selectedProduct && !(item.productPrice > 0) ? 'Registra el precio en el ERP antes de cotizar.' : undefined} />
+                  {erpCatalog ? <ErpQuotePriceField key={selectedProduct?.erpArticleId ?? 'none'} product={selectedProduct}
+                    value={item.productPrice} onChange={productPrice => updateItem(index, { productPrice })} />
                     : <CurrencyField label="Precio" value={item.productPrice} onChange={(productPrice) => updateItem(index, { productPrice })} />}
                   {!v.isCash && !isBundleQuote && <QuoteTermField label="Plazos a cotizar" values={item.terms} maximum={quoteTermLimit(selectedProduct?.category)} onChange={terms => updateItem(index, { terms, termMonths: terms[0] || 0 })} />}
                   {!v.isCash && activeChargeConcepts.map((concept) => <CurrencyField
@@ -5657,7 +5657,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                     {!v.isCash && <Typography variant="caption" color="text.secondary">{terms.length ? `Plazos: ${terms.join(' · ')} cuotas` : 'Plazo por seleccionar'}</Typography>}
                   </Box>
                   <Typography variant="body2" component="span" sx={{ whiteSpace: 'nowrap' }}>
-                    {erpCatalog ? 'Precio del ERP' : 'Precio ingresado'}: <strong>{erpCatalog ? erpQuotePrice(item.productPrice) : money(item.productPrice)}</strong>
+                    {erpCatalog ? 'Precio a cotizar' : 'Precio ingresado'}: <strong>{erpCatalog ? erpQuotePrice(item.productPrice) : money(item.productPrice)}</strong>
                   </Typography>
                 </Stack>;
               })}
@@ -5681,15 +5681,15 @@ function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPoi
   const items = bundleItems ?? [{ ...value, product: selectedProduct }];
   const maxTerm = Math.min(...items.map(item => quoteTermLimit(item.product?.category)));
   const hasPrices = items.every(({ product, productPrice }) => {
+    if (product?.erpArticleId) return validErpQuotePrice(productPrice);
     if (Number(productPrice) > 0) return true;
-    if (product?.erpArticleId) return false;
     const branchPrice = isApplianceCategoryName(product?.category) ? product?.salesPointPrices
       ?.filter(price => price.active && price.salesPointId === salesPointId)
       .sort((left, right) => (right.priceValidFrom ?? '').localeCompare(left.priceValidFrom ?? ''))[0]?.price : undefined;
     return Number(branchPrice ?? product?.price) > 0;
   });
   const waitingFor = !selectedProduct?.id || !items.length || items.some(item => !item.product?.id) ? 'Selecciona un producto para ver la cotización.'
-    : !hasPrices ? items.some(item => item.product?.erpArticleId) ? 'Registra el precio en el ERP y vuelve a seleccionar el producto.' : 'Ingresa el precio para ver la cotización.'
+    : !hasPrices ? 'Ingresa el precio para ver la cotización.'
       : !salesPointId ? 'Selecciona la sede para ver la cotización.'
         : !isCash && (!value.terms.length || value.terms.some(term => !Number.isInteger(term) || term < 1 || term > maxTerm))
           ? 'Selecciona un plazo válido para calcular las cuotas.' : '';
@@ -5697,10 +5697,12 @@ function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPoi
     isCash,
     terms: isCash ? null : value.terms,
     items: bundleItems?.map(({ productId, product, productPrice, insurance, administrativeFees }) => ({
-      ...quoteProductRequest(productId, product?.erpArticleId), productPrice, insurance, administrativeFees
+      ...quoteProductRequest(productId, product?.erpArticleId), productPrice, insurance, administrativeFees,
+      useManualPrice: Boolean(product?.erpArticleId && productPrice !== product.price)
     })) ?? null,
     ...quoteProductRequest(selectedProduct?.id, selectedProduct?.erpArticleId),
     productPrice: Math.max(Number(value.productPrice) || 0, 0),
+    useManualPrice: !bundleItems && Boolean(selectedProduct?.erpArticleId && value.productPrice !== selectedProduct.price),
     downPayment: isCash ? 0 : quotePayments(value.downPayment, value.extraPayment).downPayment,
     insurance: isCash ? 0 : Number(value.insurance),
     administrativeFees: isCash ? 0 : Number(value.administrativeFees),

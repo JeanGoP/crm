@@ -57,10 +57,17 @@ public sealed class ErpQuoteCatalog(CrmDbContext db, ITenantContext tenant, ICon
     public static long ParseId(string? value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
         ? id : throw new ValidationException("El identificador del artículo del ERP no es válido.");
 
-    public static decimal VerifyPrice(ErpQuoteArticle article, decimal shownPrice)
+    public static decimal ResolvePrice(ErpQuoteArticle article, decimal quotedPrice, bool useManualPrice)
     {
-        if (article.Price is not > 0) throw new ErpCatalogChangedException($"El artículo {article.Code} no tiene precio de venta en el ERP.");
-        if (shownPrice != article.Price.Value)
+        if (useManualPrice)
+        {
+            if (quotedPrice <= 0 || quotedPrice > 999_999_999_999.99m || decimal.Round(quotedPrice, 2) != quotedPrice)
+                throw new ValidationException($"Ingresa un precio válido y mayor a cero para {article.Code}, con hasta dos decimales.");
+            return quotedPrice;
+        }
+        if (article.Price is not > 0)
+            throw new ErpCatalogChangedException($"El artículo {article.Code} no tiene precio en el ERP. Ingresa el precio a cotizar.");
+        if (quotedPrice != article.Price.Value)
             throw new ErpCatalogChangedException($"El precio de {article.Code} cambió en el ERP. Vuelve a seleccionar el artículo para confirmar el nuevo precio.");
         return article.Price.Value;
     }

@@ -1,15 +1,46 @@
 import { useEffect, useState } from 'react';
 import { Alert, Autocomplete, Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { api } from './api';
+import { parseErpQuotePrice } from './quotePayments';
 import type { Product } from './types';
 
 const minSearchLength = 2;
 const priceFormat = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 2 });
+const amountFormat = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
 const productLabel = (item: Product) => [item.name || item.model || item.reference, item.reference, item.color]
   .filter((part, index, parts) => part && parts.indexOf(part) === index).join(' · ');
 
 export function erpQuotePrice(price: number) {
   return Number.isFinite(price) && price > 0 ? priceFormat.format(price) : 'Sin precio';
+}
+
+export function ErpQuotePriceField({ product, value, onChange }: {
+  product?: Product;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const listPrice = product?.price ?? 0;
+  return <Stack spacing={.5} alignItems="flex-start" sx={{ minWidth: 0 }}>
+    <TextField fullWidth size="small" label="Precio a cotizar" disabled={!product} required
+      value={draft ?? (value > 0 ? amountFormat.format(value) : '')}
+      inputProps={{ inputMode: 'decimal' }}
+      helperText={!product ? undefined : listPrice > 0
+        ? `Precio de lista ERP: ${erpQuotePrice(listPrice)}`
+        : 'Sin precio de lista en el ERP.'}
+      onFocus={() => setDraft(value > 0 ? String(value).replace('.', ',') : '')}
+      onBlur={() => setDraft(undefined)}
+      onChange={event => {
+        const next = parseErpQuotePrice(event.target.value);
+        if (!next) return;
+        setDraft(next.draft);
+        onChange(next.value);
+      }} />
+    {listPrice > 0 && value !== listPrice && <Button size="small" onClick={() => {
+      setDraft(undefined);
+      onChange(listPrice);
+    }}>Usar precio de lista</Button>}
+  </Stack>;
 }
 
 type SearchResult = { query: string; attempt: number; options: Product[]; failed?: true };

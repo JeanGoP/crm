@@ -16,6 +16,18 @@ export function currencyInputValue(value?: number) {
     ? new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(Number(value)) : '';
 }
 
+export function validErpQuotePrice(value: number) {
+  return Number.isFinite(value) && value > 0 && value <= 999_999_999_999.99;
+}
+
+export function parseErpQuotePrice(input: string) {
+  const stripped = input.trim();
+  const grouped = /^[1-9]\d{0,2}(\.\d{3})+(,\d{0,2})?$/.test(stripped);
+  const draft = grouped ? stripped.replace(/\./g, '') : stripped.replace('.', ',');
+  if (!/^\d{0,12}(,\d{0,2})?$/.test(draft)) return undefined;
+  return { draft, value: Number(draft.replace(',', '.')) || 0 };
+}
+
 export function isQuoteBundle(items: { productId: string }[], products: { id: string; category: string }[], categories: { name: string; active: boolean; quoteAsBundle: boolean }[]) {
   const selected = items.map(item => products.find(p => p.id === item.productId));
   const category = selected[0]?.category?.trim().toLowerCase();
