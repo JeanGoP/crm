@@ -1,7 +1,7 @@
 # Manual de usuario - EnMarcha CRM
 
-Ultima actualizacion: 2026-12-09
-Version del manual: 11.2
+Ultima actualizacion: 2026-12-22
+Version del manual: 11.3
 Sistema: EnMarcha CRM para gestion comercial y ventas a credito  
 
 ## Caso práctico
@@ -297,7 +297,7 @@ La carga masiva crea productos nuevos o actualiza productos existentes usando la
 
 ### Cotizar artículos del ERP
 
-Si la empresa tiene un ERP vinculado, no se necesita sincronizar ni importar sus artículos al CRM. El administrador revisa el vínculo en **Configuración → Conexión con el ERP**.
+Si la empresa tiene un ERP vinculado, no se necesita sincronizar ni importar sus artículos al CRM. El administrador global revisa el vínculo en **Configuración → Empresa y acceso → Conexión con el ERP**.
 
 1. En el ERP, vaya a **Ventas → Lista de precios** para actualizar el precio de venta. Puede editarlo en pantalla o cargar un Excel y revisar los cambios antes de aplicarlos.
 2. En el CRM, abra una **Nueva cotización** y busque el artículo por código o nombre. Aparecen las bodegas con existencias de la empresa vinculada, aunque sean de otra sede.
@@ -717,6 +717,14 @@ Configuracion permite administrar datos generales del sistema. Esta opcion norma
 
 La base de inventario se configura en la empresa porque identifica de donde salen los articulos e inventarios de esa empresa.
 
+### Conexión con el ERP
+
+1. Con la cuenta de **administrador global**, entre a **Administración → Configuración → General** y seleccione la **Empresa activa** del CRM.
+2. Abra **Empresa y acceso → Conexión con el ERP**.
+3. En **Empresa del ERP**, elija la empresa por nombre y NIT y pulse **Guardar conexión**. Si aparece **Vinculada con…** y el NIT es correcto, no hace falta repetirlo.
+
+Con ese vínculo, la cotización consulta las existencias de **todas las bodegas de la empresa en el ERP**. La sede de la cotización sigue definiendo sus condiciones comerciales, pero no limita esa búsqueda.
+
 ### Sedes / puntos de venta
 
 1. Entre a **Configuracion**.
@@ -730,7 +738,7 @@ La base de inventario se configura en la empresa porque identifica de donde sale
 9. Seleccione las bodegas que pertenecen a esa sede.
 10. Marque la sede como activa y guarde.
 
-La configuracion de inventario queda separada: la **empresa** define la base de datos de inventario, y cada **sede / punto de venta** define que bodegas de esa base puede usar. Si un vendedor tiene una sede asociada, el inventario que vera en cotizaciones sera el de las bodegas permitidas para esa sede. La seleccion desde la tabla **Bodega** evita errores al escribir codigos manualmente.
+Los pasos de **Inventario externo de esta sede** aplican a la conexión de inventario anterior. Si la empresa está vinculada al ERP, el catálogo para cotizar usa todas las bodegas disponibles del ERP, independientemente de esta configuración de la sede.
 
 ### Promociones / planes tacticos
 

@@ -139,7 +139,19 @@ const catalog = groups.map(([group, ids]) => `<section class="catalog-group"><h3
   return `<a class="topic-card" href="#${id}"><strong>${escape(title)}</strong><span>${detail}</span><span class="card-arrow" aria-hidden="true">→</span></a>`;
 }).join('')}</div></section>`).join('\n');
 
-const replacements = { CSS: read('manual-ui.css'), JS: read('manual-ui.js'), NAVIGATION: nav, CATALOG: catalog, CONTENT: content, VERSION: escape(version), DATE: escape(date) };
+// Read the literal palette without needing a TypeScript runtime or frontend dependencies.
+const crmTokens = new Map([...read('../frontend/src/designTokens.ts').matchAll(/^export const ui([A-Z]\w+) = '(#[\da-f]{6})';$/gim)]
+  .map(([, name, value]) => [name, value]));
+const palette = ['Navy', 'NavyDeep', 'NavyLight', 'Primary', 'PrimaryDark', 'Accent', 'Page', 'Surface',
+  'Soft', 'Tint', 'TintBorder', 'Border', 'InputBorder', 'Ink', 'Muted', 'HeroText'];
+const token = key => {
+  if (!crmTokens.has(key)) throw new Error(`Falta el color ui${key} en la paleta del CRM.`);
+  return crmTokens.get(key);
+};
+const declarations = palette.map(key => `  --crm-${key.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}: ${token(key)};`).join('\n');
+const replacements = { CSS: `:root {\n${declarations}\n}\n${read('manual-ui.css')}`, JS: read('manual-ui.js'),
+  NAVIGATION: nav, CATALOG: catalog, CONTENT: content, VERSION: escape(version), DATE: escape(date),
+  THEME: token('NavyDeep') };
 const html = read('manual-layout.html').replace(/@@([A-Z]+)@@/g, (_, key) => replacements[key]).replace(/[ \t]+$/gm, '');
 const output = file('MANUAL_DEL_SISTEMA.html');
 writeFileSync(output, html);
