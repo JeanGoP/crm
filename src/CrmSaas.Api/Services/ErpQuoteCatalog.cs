@@ -12,9 +12,9 @@ namespace CrmSaas.Api.Services;
 
 public sealed record ErpQuoteWarehouse(string Code, string Name, decimal Available);
 public sealed record ErpQuoteArticle(long Id, string Code, string Name, string? Category, string? Brand, decimal? Price,
-    IReadOnlyCollection<ErpQuoteWarehouse> Warehouses);
-public sealed record ErpQuoteProduct(ErpQuoteArticle Article, Producto Product, bool IsNew, bool AmbiguousReference);
-public sealed class ErpCatalogUnavailableException() : Exception("No se pudo consultar el catálogo del ERP. Reintenta antes de cotizar.");
+    IReadOnlyCollection<ErpQuoteWarehouse> Warehouses, string? SourceCode = null, string? Presentation = null);
+public sealed record ErpQuoteProduct(ErpQuoteArticle Article, Producto Product);
+public sealed class ErpCatalogUnavailableException() : Exception("No se pudo consultar el catálogo del ERP. Intenta de nuevo.");
 public sealed class ErpCatalogChangedException(string message) : Exception(message);
 
 public sealed class ErpQuoteCatalog(CrmDbContext db, ITenantContext tenant, IConfiguration configuration,
@@ -30,8 +30,17 @@ public sealed class ErpQuoteCatalog(CrmDbContext db, ITenantContext tenant, ICon
             .Select(x => new ErpCompany(x.ErpEmpresaId!.Value, x.ErpEmpresaNit)).SingleOrDefaultAsync(ct);
     }
 
-    public Task<IReadOnlyList<ErpQuoteProduct>> SearchAsync(ErpCompany company, string? query, CancellationToken ct) =>
-        FetchAndMatchAsync(company, query?.Trim(), null, ct);
+    public async Task<IReadOnlyList<ErpQuoteProduct>> SearchAsync(ErpCompany company, string? query, CancellationToken ct)
+    {
+        var parts = query?.Split('|', 2, StringSplitOptions.TrimEntries);
+        var articles = await FetchAsync(company, parts?.FirstOrDefault(), null, null, ct);
+        if (parts?.Length == 2)
+        {
+            var filter = ErpProductSync.NormalizePresentation(parts[1]);
+            articles = articles.Where(article => ErpProductSync.NormalizePresentation(article.Presentation).Contains(filter, StringComparison.Ordinal)).ToArray();
+        }
+        return await LoadLinkedAsync(company, articles, ct);
+    }
 
     public async Task<IReadOnlyDictionary<long, ErpQuoteProduct>> ResolveAsync(ErpCompany? company,
         IReadOnlyCollection<(string? ErpId, Guid CrmId)> identities, CancellationToken ct)
@@ -46,12 +55,44 @@ public sealed class ErpQuoteCatalog(CrmDbContext db, ITenantContext tenant, ICon
         if (identities.Any(item => item.CrmId != Guid.Empty || string.IsNullOrEmpty(item.ErpId)))
             throw new ValidationException("Selecciona los artículos en el catálogo del ERP.");
         var ids = identities.Select(item => ParseId(item.ErpId)).Distinct().ToArray();
-        var products = await FetchAndMatchAsync(company, null, ids, ct);
-        if (products.Count != ids.Length || ids.Any(id => products.All(product => product.Article.Id != id)))
+        var articles = await FetchAsync(company, null, ids, null, ct);
+        if (articles.Count != ids.Length || ids.Any(id => articles.All(article => article.Id != id)))
             throw new ErpCatalogChangedException("Un artículo ya no está activo en el ERP. Selecciónalo de nuevo.");
-        if (products.FirstOrDefault(product => product.AmbiguousReference) is { } ambiguous)
-            throw new ErpCatalogChangedException($"Hay varias fichas de CRM con la referencia {ambiguous.Article.Code}. Pide a un administrador que revise las referencias duplicadas.");
+        var products = await LoadLinkedAsync(company, articles, ct);
+        if (products.Count != ids.Length)
+            throw new ErpCatalogChangedException("Un artículo no está sincronizado o su ficha está inactiva. Revisa el catálogo en Productos.");
         return products.ToDictionary(product => product.Article.Id);
+    }
+
+    public async Task<IReadOnlyList<ErpQuoteArticle>> ReadSyncCatalogAsync(ErpCompany company, CancellationToken ct)
+    {
+        const int pageSize = 100;
+        const int maxArticles = 50_000;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(100));
+        var all = new List<ErpQuoteArticle>();
+        long last = 0;
+        try
+        {
+            while (true)
+            {
+                var page = await FetchAsync(company, null, null, last, deadline.Token);
+                foreach (var article in page)
+                {
+                    if (article.Id <= last)
+                        throw new ErpCatalogChangedException("El ERP no está entregando páginas válidas. Verifica que su API esté actualizada; no se aplicaron cambios.");
+                    all.Add(article);
+                    last = article.Id;
+                }
+                if (all.Count > maxArticles)
+                    throw new ErpCatalogChangedException("El catálogo supera el límite de 50.000 artículos de esta operación. No se aplicaron cambios.");
+                if (page.Count < pageSize) return all;
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ErpCatalogUnavailableException();
+        }
     }
 
     public static long ParseId(string? value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
@@ -82,50 +123,24 @@ public sealed class ErpQuoteCatalog(CrmDbContext db, ITenantContext tenant, ICon
             ?? throw new ErpCatalogChangedException($"La bodega elegida ya no tiene existencias de {article.Code}. Selecciona otra bodega.");
     }
 
-    private async Task<IReadOnlyList<ErpQuoteProduct>> FetchAndMatchAsync(ErpCompany company, string? query, long[]? ids, CancellationToken ct)
+    private async Task<IReadOnlyList<ErpQuoteProduct>> LoadLinkedAsync(ErpCompany company, IReadOnlyList<ErpQuoteArticle> articles, CancellationToken ct)
     {
-        var articles = await FetchAsync(company, query, ids, ct);
         if (articles.Count == 0) return [];
         var articleIds = articles.Select(x => x.Id).ToArray();
-        var articleCodes = articles.Select(x => NormalizeCode(x.Code)).Distinct().ToArray();
-        var existing = await db.Productos.AsNoTracking()
-            .Where(x => (x.ErpEmpresaId == company.Id && x.ErpArticuloId.HasValue && articleIds.Contains(x.ErpArticuloId.Value))
-                || (x.ErpArticuloId == null && articleCodes.Contains(x.Referencia.Trim().ToUpper())))
-            .ToListAsync(ct);
-        var linked = existing.Where(x => x.ErpArticuloId.HasValue).ToDictionary(x => x.ErpArticuloId!.Value);
-        var unlinked = existing.Where(x => x.ErpArticuloId is null).ToLookup(x => NormalizeCode(x.Referencia));
-        string? applianceCategory = null;
-        if (articles.Any(article => IsErpAppliance(article.Category)))
-        {
-            var bundleCategories = await db.CategoriasProducto.AsNoTracking().Where(x => x.Activa && x.CotizarComoPaquete)
-                .OrderBy(x => x.Nombre).Select(x => x.Nombre).ToArrayAsync(ct);
-            applianceCategory = bundleCategories.FirstOrDefault(name => IsErpAppliance(name))
-                ?? (bundleCategories.Length == 1 && !string.IsNullOrWhiteSpace(bundleCategories[0]) ? bundleCategories[0] : "Electrodomésticos");
-        }
-        return articles.Select(article =>
-        {
-            var matches = unlinked[NormalizeCode(article.Code)].ToArray();
-            var activeMatches = matches.Where(product => product.Activo).Take(2).ToArray();
-            var linkedProduct = linked.GetValueOrDefault(article.Id);
-            var local = linkedProduct ?? (matches.Length == 1 ? matches[0] : activeMatches.Length == 1 ? activeMatches[0] : null);
-            return new ErpQuoteProduct(article, local ?? new Producto
-            {
-                ErpEmpresaId = company.Id, ErpArticuloId = article.Id, Referencia = article.Code,
-                Nombre = Limit(article.Name, 180), Modelo = Limit(article.Name, 180),
-                Categoria = Limit(IsErpAppliance(article.Category) ? applianceCategory!
-                    : string.IsNullOrWhiteSpace(article.Category) ? "General" : article.Category, 80),
-                Marca = article.Brand?.Trim() ?? "", Activo = true
-            }, local is null, local is null && matches.Length > 1);
-        }).ToArray();
+        var linked = await db.Productos.AsNoTracking()
+            .Where(x => x.Activo && x.ErpEmpresaId == company.Id && x.ErpArticuloId.HasValue && articleIds.Contains(x.ErpArticuloId.Value))
+            .ToDictionaryAsync(x => x.ErpArticuloId!.Value, ct);
+        return articles.Where(article => linked.ContainsKey(article.Id)).Select(article => new ErpQuoteProduct(article, linked[article.Id])).ToArray();
     }
 
-    private async Task<IReadOnlyList<ErpQuoteArticle>> FetchAsync(ErpCompany company, string? query, long[]? ids, CancellationToken ct)
+    private async Task<IReadOnlyList<ErpQuoteArticle>> FetchAsync(ErpCompany company, string? query, long[]? ids, long? syncAfterId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(company.Nit)) throw new ErpCatalogUnavailableException();
         try
         {
             var (uri, host) = ErpLoopback.Resolve(configuration);
-            var body = JsonSerializer.Serialize(new { erpCompanyId = company.Id, companyNit = company.Nit, query, articleIds = ids, limit = 50 }, JsonOptions);
+            var limit = syncAfterId.HasValue ? 100 : 50;
+            var body = JsonSerializer.Serialize(new { erpCompanyId = company.Id, companyNit = company.Nit, query, articleIds = ids, syncAfterId, limit }, JsonOptions);
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(uri, Path.TrimStart('/')));
             request.Headers.Host = host;
             request.Headers.Add("X-Crm-Integration-Token", tokens.Create("POST", Path, CrmErpTokenService.HashBody(body)));
@@ -134,7 +149,9 @@ public sealed class ErpQuoteCatalog(CrmDbContext db, ITenantContext tenant, ICon
             using var response = await client.SendAsync(request, ct);
             response.EnsureSuccessStatusCode();
             var feed = await response.Content.ReadFromJsonAsync<ErpCatalogResponse>(JsonOptions, ct);
-            if (feed?.Items is null || feed.Items.Count > 50 || feed.Items.Any(x => x.Id <= 0 || string.IsNullOrWhiteSpace(x.Code)
+            if (syncAfterId.HasValue && feed?.SyncAfterId != syncAfterId)
+                throw new ErpCatalogChangedException("El ERP aún no admite la sincronización. Actualiza su API antes de continuar; no se aplicaron cambios.");
+            if (feed?.Items is null || feed.Items.Count > limit || feed.Items.Any(x => x.Id <= 0 || string.IsNullOrWhiteSpace(x.Code)
                 || string.IsNullOrWhiteSpace(x.Name) || x.Warehouses is null) || feed.Items.Select(x => x.Id).Distinct().Count() != feed.Items.Count)
                 throw new JsonException("El catálogo ERP devolvió un formato inesperado.");
             return feed.Items;
@@ -146,11 +163,6 @@ public sealed class ErpQuoteCatalog(CrmDbContext db, ITenantContext tenant, ICon
         }
     }
 
-    private static string NormalizeCode(string code) => code.Trim().ToUpperInvariant();
-    private static string Limit(string value, int max) => value.Trim().Length > max ? value.Trim()[..max] : value.Trim();
-    private static bool IsErpAppliance(string? category) => category is not null &&
-        (category.Trim().Equals("ELECTRO", StringComparison.OrdinalIgnoreCase) || category.Contains("electrodom", StringComparison.OrdinalIgnoreCase));
-
     public sealed record ErpCompany(long Id, string? Nit);
-    private sealed record ErpCatalogResponse(IReadOnlyList<ErpQuoteArticle> Items);
+    private sealed record ErpCatalogResponse(IReadOnlyList<ErpQuoteArticle> Items, long? SyncAfterId);
 }

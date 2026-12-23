@@ -91,9 +91,10 @@ export function ErpQuoteProductPicker({ value, onChange }: {
       value={value ?? null}
       options={options}
       loading={canSearch && !current}
-      loadingText="Buscando en el ERP…"
+      loadingText="Buscando artículos sincronizados…"
       clearOnBlur={false}
-      noOptionsText={!canSearch ? 'Escribe al menos 2 caracteres.' : current?.failed ? 'No se pudo consultar el catálogo.' : 'No encontramos artículos en el ERP.'}
+      noOptionsText={!canSearch ? 'Escribe al menos 2 caracteres.' : current?.failed ? 'No se pudo consultar el catálogo.'
+        : 'No hay artículos sincronizados con existencias que coincidan. Pide a un administrador que revise la sincronización en Productos.'}
       isOptionEqualToValue={(option, item) => option.erpArticleId === item.erpArticleId}
       getOptionLabel={productLabel}
       getOptionKey={option => option.erpArticleId ?? option.id}
@@ -107,7 +108,7 @@ export function ErpQuoteProductPicker({ value, onChange }: {
         setResult(undefined);
         onChange(product ?? undefined);
       }}
-      renderInput={params => <TextField {...params} label="Producto del ERP" placeholder="Buscar por nombre o referencia"
+      renderInput={params => <TextField {...params} label="Producto sincronizado" placeholder="Buscar por nombre o referencia"
         inputProps={{ ...params.inputProps, maxLength: 100 }}
         helperText={!value ? 'Escribe al menos 2 caracteres para buscar.' : input ? `Seleccionado: ${productLabel(value)}` : undefined} />}
       renderOption={(props, product) => {
@@ -127,7 +128,7 @@ export function ErpQuoteProductPicker({ value, onChange }: {
       setOpen(true);
       setAttempt(value => value + 1);
     }}>Reintentar</Button>}>
-      No se pudo consultar el catálogo del ERP. Los artículos que ya seleccionaste se conservan.
+      No se pudo consultar el precio y las existencias del ERP. Los artículos que ya seleccionaste se conservan.
     </Alert>}
   </Stack>;
 }

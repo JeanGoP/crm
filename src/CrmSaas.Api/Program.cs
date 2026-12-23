@@ -32,6 +32,7 @@ builder.Services.AddSingleton<NotificationBroadcaster>();
 builder.Services.AddScoped<InternalNotificationService>();
 builder.Services.AddScoped<ErpCreditExportService>();
 builder.Services.AddScoped<ErpQuoteCatalog>();
+builder.Services.AddScoped<ErpProductSync>();
 builder.Services.Configure<QuoteWhatsAppOptions>(builder.Configuration.GetSection("WhatsAppQuotes"));
 builder.Services.AddScoped<QuoteWhatsAppService>();
 builder.Services.AddHostedService<QuoteWhatsAppWorker>();

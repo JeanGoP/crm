@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Reflection;
 using System.Security.Claims;
 using System.Text.Json;
 using CrmSaas.Api.Controllers;
@@ -9,6 +10,7 @@ using CrmSaas.Domain.Enums;
 using CrmSaas.Infrastructure.Auth;
 using CrmSaas.Infrastructure.Persistence;
 using FluentValidation;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -56,25 +58,76 @@ internal static class ErpQuoteCatalogChecks
         Check(await db.Empresas.CountAsync() == 0, "Repite la prueba en una base aislada");
         var point = new PuntoVenta { Nombre = "Montelíbano QA", Codigo = "MT-QA", BodegasInventarioExterno = "MT" };
         var advisor = new Usuario { Email = "asesor@example.test", Login = "asesor", NombreCompleto = "Asesor ficticio", PuntoVenta = point };
-        var existing = new Producto { Referencia = "0001", Nombre = "Nevera con ficha", Modelo = "NEV-1", Categoria = "Electrodomésticos", Precio = 100 };
+        var existing = new Producto { Referencia = "0001 | NEGRO - AZUL", Nombre = "Nevera con ficha", Modelo = "NEV-1",
+            Categoria = "Electrodomésticos", Precio = 100, FichaTecnica = "Ficha conservada", Soat = 123 };
+        var photo = new ProductoFoto { NombreArchivo = "nevera.png", Datos = [7, 8, 9], TamanoBytes = 3, EsPrincipalCotizacion = true };
+        existing.Fotos.Add(photo);
+        var conflictA = new Producto { Referencia = "CONF-ERP", Nombre = "Ficha A" };
+        var conflictB = new Producto { Referencia = "CONF-ERP", Nombre = "Ficha B" };
         db.AddRange(new Empresa { Id = companyId, Nombre = "Empresa ficticia", Subdominio = "erp-qa",
             ErpEmpresaId = 91, ErpEmpresaNit = "123456789-1" }, advisor, existing, new EtapaNegocio { Nombre = "Cotizada" },
-            new CategoriaProducto { Nombre = existing.Categoria, CotizarComoPaquete = true });
+            new CategoriaProducto { Nombre = existing.Categoria, CotizarComoPaquete = true }, conflictA, conflictB);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
         ErpQuoteArticle[] articles =
         [
-            new(firstId, "0001", "Nevera ERP", "ELECTRO", null, 1500000, [new("OTRA", "Bodega de otra sede", 5), new("MT", "Montelíbano", 0)]),
-            new(secondId, "0002", "TV ERP", "ELECTRO", null, 550000, [new("OTRA", "Bodega de otra sede", 1)])
+            new(firstId, "0001~EXT-123", "Nevera ERP", "ELECTRO", null, 1500000,
+                [new("OTRA", "Bodega de otra sede", 5), new("MT", "Montelíbano", 0)], "0001", "NEGRO-AZUL"),
+            new(secondId, "0002", "TV ERP", "ELECTRO", null, 550000, [new("OTRA", "Bodega de otra sede", 1)]),
+            new(secondId + 1, "CONF-ERP", "ERP ambiguo", "MOTO", null, null, []),
+            new(secondId + 2, "SIN-EXISTENCIAS", "Artículo sin existencias", null, null, null, [])
         ];
-        using var erp = new HttpClient(new FakeErp(articles));
+        using var fake = new FakeErp(articles);
+        using var erp = new HttpClient(fake);
         var token = new CrmErpTokenService(Options.Create(new JwtOptions { SigningKey = new string('Q', 48) }));
         var catalog = new ErpQuoteCatalog(db, tenant, new ConfigurationBuilder().Build(), new ClientFactory(erp), token, NullLogger<ErpQuoteCatalog>.Instance);
         var company = (await catalog.CompanyAsync(default))!;
+        var sync = new ErpProductSync(db, tenant, catalog);
+        foreach (var action in new[] { "PreviewErpSync", "ApplyErpSync" })
+            Check(typeof(ProductsController).GetMethod(action)?.GetCustomAttribute<AuthorizeAttribute>()?.Roles == "Administrador",
+                "Solo el administrador puede sincronizar.");
+        Check((await catalog.SearchAsync(company, "Nevera", default)).Count == 0, "Una ficha sin sincronizar no aparece al cotizar.");
+        try
+        {
+            await catalog.ResolveAsync(company, [(priceId, Guid.Empty)], default);
+            throw new Exception("No puede cotizar directamente un artículo no sincronizado.");
+        }
+        catch (ErpCatalogChangedException) { }
+        var preview = await sync.PreviewAsync(default);
+        Check(preview is { Total: 4, Linked: 0, ToLink: 1, ToCreate: 2, Conflicts: 1 } &&
+            preview.CompanyId == companyId && await db.Productos.CountAsync() == 3,
+            "Vista previa: un vínculo, dos fichas nuevas (incluida la que no tiene existencias) y un conflicto, sin escribir.");
+        try
+        {
+            await sync.ApplyAsync(Guid.NewGuid(), default);
+            throw new Exception("No se puede confirmar una vista previa hecha en otra empresa.");
+        }
+        catch (ErpCatalogChangedException) { }
+        fake.Legacy = true;
+        try
+        {
+            await sync.ApplyAsync(companyId, default);
+            throw new Exception("Un ERP viejo no debe sincronizar pilas de resultados parciales.");
+        }
+        catch (ErpCatalogChangedException) { }
+        Check(await db.Productos.CountAsync() == 3, "El error del ERP no aplica cambios parciales.");
+        fake.Legacy = false;
+        var outcome = await sync.ApplyAsync(companyId, default);
+        Check(outcome is { Scanned: 4, Linked: 1, Created: 2, AlreadyLinked: 0, Conflicts: 1 }, "Aplica exclusivamente cambios seguros.");
+        outcome = await sync.ApplyAsync(companyId, default);
+        Check(outcome is { Linked: 0, Created: 0, AlreadyLinked: 3, Conflicts: 1 }, "El segundo intento no crea duplicados.");
+        db.ChangeTracker.Clear();
+        var preserved = await db.Productos.AsNoTracking().Include(x => x.Fotos).SingleAsync(x => x.Id == existing.Id);
+        Check(preserved.Nombre == "Nevera con ficha" && preserved.Referencia == "0001 | NEGRO - AZUL" &&
+            preserved.FichaTecnica == "Ficha conservada" && preserved.Soat == 123 && preserved.Precio == 100 &&
+            preserved.Fotos.Single().Id == photo.Id && preserved.Fotos.Single().Datos.SequenceEqual(new byte[] { 7, 8, 9 }),
+            "Conserva identidad, referencias, ficha técnica, cargos y fotos.");
+        Check(!await db.Productos.AnyAsync(x => x.Referencia == "CONF-ERP" && x.ErpArticuloId.HasValue),
+            "No altera fichas con coincidencia ambigua.");
         var results = await catalog.SearchAsync(company, " Nevera ", default);
-        Check(results.Single().Product.Id == existing.Id && !results.Single().IsNew, "La búsqueda conserva la ficha local.");
-        Check(await db.Productos.CountAsync() == 1, "Consultar el catálogo no materializa fichas nuevas.");
+        Check(results.Single().Product.Id == existing.Id, "La búsqueda recupera la ficha local.");
+        Check(await db.Productos.CountAsync() == 5, "Consultar el catálogo no materializa fichas nuevas.");
 
         var controller = new QuotesController(db, tenant, new QuoteWhatsAppService(db, Options.Create(new QuoteWhatsAppOptions())), catalog)
         {
@@ -98,8 +151,8 @@ internal static class ErpQuoteCatalogChecks
         {
             ProductPrice = manualPrice, UseManualPrice = true
         }, default)).Result!).Value!;
-        Check(projected.DiscountedProductPrice == manualPrice && projected.FinancedAmount == manualPrice,
-            "La simulación individual recalcula con el precio digitado.");
+        Check(projected.DiscountedProductPrice == manualPrice && projected.FinancedAmount == manualPrice + 123m,
+            "La simulación individual recalcula con el precio digitado y conserva los cargos de la ficha.");
         projected = (QuoteSimulationResultDto)((OkObjectResult)(await controller.Simulate(simulation with
         {
             Items = [new(Guid.Empty, manualPrice, 0, 0, priceId, UseManualPrice: true), new(Guid.Empty, 550000m, 0, 0, second.ErpArticleId)]
@@ -128,7 +181,7 @@ internal static class ErpQuoteCatalogChecks
             throw new Exception("Una empresa vinculada no debe poder cotizar precios locales.");
         }
         catch (ValidationException) { }
-        Check(await db.Cotizaciones.CountAsync() == 0 && await db.Productos.CountAsync() == 1, "Los rechazos no dejan cambios parciales.");
+        Check(await db.Cotizaciones.CountAsync() == 0 && await db.Productos.CountAsync() == 5, "Los rechazos no dejan cambios parciales.");
         var created = (QuoteDto)((OkObjectResult)(await controller.Create(dto with
         {
             Items = [first with { ProductPrice = manualPrice, UseManualPrice = true }, second]
@@ -138,7 +191,7 @@ internal static class ErpQuoteCatalogChecks
             created.Items.Last().ProductPrice == 550000m, "El vendedor cotiza con precio manual y de lista, sin restricción por bodega.");
         db.ChangeTracker.Clear();
         var persisted = await db.Cotizaciones.Include(x => x.Items).ThenInclude(x => x.Producto).SingleAsync();
-        Check(persisted.Items.All(x => x.Producto?.ErpEmpresaId == 91) && await db.Productos.CountAsync() == 2,
+        Check(persisted.Items.All(x => x.Producto?.ErpEmpresaId == 91) && await db.Productos.CountAsync() == 5,
             "Conserva una ficha por artículo y ambos quedan disponibles para el flujo de crédito.");
         Check(persisted.PrecioProducto == 1950000.25m && persisted.Items.Single(x => x.ProductoId == existing.Id).PrecioProducto == manualPrice,
             "El precio manual se guarda en la cotización, incluido el valor global.");
@@ -160,6 +213,8 @@ internal static class ErpQuoteCatalogChecks
 
     private sealed class FakeErp(ErpQuoteArticle[] items) : HttpMessageHandler
     {
+        public bool Legacy { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Check(request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/ERP" + ErpQuoteCatalog.Path &&
@@ -168,6 +223,12 @@ internal static class ErpQuoteCatalogChecks
             var root = json.RootElement;
             Check(root.GetProperty("erpCompanyId").GetInt64() == 91 && root.GetProperty("companyNit").GetString() == "123456789-1"
                 && !root.TryGetProperty("warehouse", out _), "La consulta está limitada a empresa, no a bodega.");
+            if (!Legacy && root.GetProperty("syncAfterId").ValueKind == JsonValueKind.Number)
+            {
+                var cursor = root.GetProperty("syncAfterId").GetInt64();
+                var page = items.Where(x => x.Id > cursor).OrderBy(x => x.Id).Take(root.GetProperty("limit").GetInt32());
+                return new HttpResponseMessage { Content = JsonContent.Create(new { items = page, syncAfterId = cursor }) };
+            }
             var result = root.GetProperty("articleIds") is { ValueKind: JsonValueKind.Array } ids
                 ? items.Where(x => ids.EnumerateArray().Any(id => id.GetInt64() == x.Id)).ToArray() : [items[0]];
             return new HttpResponseMessage { Content = JsonContent.Create(new { items = result }) };

@@ -46,6 +46,7 @@ import { QuotesTable } from './QuotesTable';
 import { QuoteFollowUpDialog, type QuoteFollowUp } from './QuoteFollowUpDialog';
 import { QuoteWhatsAppStatus } from './QuoteWhatsAppStatus';
 import { ErpQuotePriceField, ErpQuoteProductPicker, erpQuotePrice } from './ErpQuoteProductPicker';
+import { ErpProductSync } from './ErpProductSync';
 import { CustomersTable } from './CustomersTable';
 import { CompactRecordsTable } from './CompactRecordsTable';
 import { CreditFormDetailsFields, type CreditFormDetails } from './CreditFormDetailsFields';
@@ -1277,6 +1278,8 @@ function ProductsPage() {
   const location = useLocation();
   const { data: rows = [], loading, error, reload, setData } = useResource<Product[]>('/api/products', []);
   const roles = useAuthStore((s) => s.user?.roles ?? []);
+  const companyId = useAuthStore((s) => s.user?.email?.toLowerCase() === 'admin@demo.com'
+    ? s.activeCompanyId ?? s.user.companyId : s.user?.companyId);
   const [confirm, setConfirm] = useState<Product>();
   const [notice, setNotice] = useState<Notice>();
   const [importing, setImporting] = useState(false);
@@ -1335,6 +1338,7 @@ function ProductsPage() {
 
   return <Stack spacing={3}>
     <Header title="Productos" action={canManage ? 'Nuevo producto' : undefined} onAction={() => navigate('/productos/nuevo')} onRefresh={reload} />
+    {canBulkImport && <ErpProductSync key={companyId} companyId={companyId} onSynced={reload} />}
     {canBulkImport && <Card><CardContent>
       <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', md: 'center' }} gap={1.5}>
         <Box>
@@ -1359,7 +1363,8 @@ function ProductsPage() {
       headers={[['Acciones', 85], ['Producto', 310], ['Fotos', 100], ['Categoría', 160], ['Marca', 145], ['Referencia', 190], ['Características', 260], ['Cargos', 170, 'right'], ['Precio', 150, 'right'], ['Estado', 155]]}
       empty="No hay productos registrados"
       rows={rows.map((r) => ({ id: r.id,
-        searchText: [productName(r), r.category, r.brand, r.reference, r.description, r.model, r.line, r.version, r.engineCc, r.year, r.color, r.active ? 'Activa' : 'Inactiva', r.price <= 0 ? 'Pendiente precio' : ''].join(' '),
+        searchText: [productName(r), r.category, r.brand, r.reference, r.description, r.model, r.line, r.version, r.engineCc, r.year, r.color,
+          r.active ? 'Activa' : 'Inactiva', r.erpArticleId ? 'Sincronizado ERP' : r.price <= 0 ? 'Pendiente precio' : ''].join(' '),
         cells: [
         <Actions onEdit={canManage ? () => navigate(`/productos/${encodeURIComponent(r.id)}/editar`) : undefined} onDelete={canManage && r.active ? () => setConfirm(r) : undefined} />,
         <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
@@ -1382,10 +1387,13 @@ function ProductsPage() {
           <Typography color="text.secondary" sx={{ fontSize: 11.5, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>S {money(r.soat ?? 0)} · M {money(r.registrationFee ?? 0)}</Typography>
         </Stack>,
         <Stack spacing={0.15} sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-          <Typography sx={{ fontSize: 12.5 }}>{r.price > 0 ? money(r.price) : 'Sin precio'}</Typography>
-          {isApplianceCategoryName(r.category) && (r.salesPointPrices?.length ?? 0) > 0 && <Typography color="text.secondary" sx={{ fontSize: 11.5, lineHeight: 1.2 }}>{r.salesPointPrices.length} sede(s)</Typography>}
+          <Typography sx={{ fontSize: 12.5 }}>{r.erpArticleId ? 'Consultar en ERP' : r.price > 0 ? money(r.price) : 'Sin precio'}</Typography>
+          {!r.erpArticleId && isApplianceCategoryName(r.category) && (r.salesPointPrices?.length ?? 0) > 0 && <Typography color="text.secondary" sx={{ fontSize: 11.5, lineHeight: 1.2 }}>{r.salesPointPrices.length} sede(s)</Typography>}
         </Stack>,
-        r.price <= 0
+        r.erpArticleId ? <Stack direction="row" flexWrap="wrap" gap={.5}>
+          <StatusChip label="Sincronizado ERP" tone="info" />
+          {!r.active && <StatusChip label="Inactiva" tone="default" />}
+        </Stack> : r.price <= 0
           ? <StatusChip label="Pendiente precio" tone="warning" />
           : <StatusChip label={r.active ? 'Activa' : 'Inactiva'} tone={r.active ? 'success' : 'default'} />
       ] }))}
@@ -1667,7 +1675,7 @@ function NewQuotePage() {
     const activeChargeConcepts = normalizedQuoteChargeConcepts(quoteChargeConcepts);
     const selected = (item: typeof emptyQuoteItem) => quoteItemProduct(item, products);
     if (erpCatalog && payload.items.some(item => !item.erpProduct?.erpArticleId))
-      throw new Error('Selecciona un producto del ERP en cada fila o quita las filas vacías.');
+      throw new Error('Selecciona un producto sincronizado en cada fila o quita las filas vacías.');
     if (erpCatalog && payload.items.some(item => !validErpQuotePrice(item.productPrice)))
       throw new Error('Ingresa un precio válido y mayor a cero por cada artículo.');
     const bundle = isQuoteBundle(payload.items, payload.items.flatMap(item => selected(item) ?? []), productCategories);
@@ -5025,7 +5033,9 @@ function ProductEditor({ product, categories, salesPoints, onSave, onSaved }: {
       <Stack spacing={1.75}>
       <Typography id="product-pricing" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Precios y cargos</Typography>
       <FieldGrid columns={3}>
-        <CurrencyField fullWidth required label="Precio base" value={v.price} onChange={amount => set({ price: amount })} />
+        <CurrencyField fullWidth required={!product?.erpArticleId} label="Precio base" value={v.price}
+          helperText={product?.erpArticleId ? 'El precio sugerido al cotizar se consulta en el ERP.' : undefined}
+          onChange={amount => set({ price: amount })} />
         <TextField fullWidth label="Vigente desde" type="date" value={v.priceValidFrom} onChange={(e) => set({ priceValidFrom: e.target.value })} InputLabelProps={{ shrink: true }} />
       </FieldGrid>
       <FieldGrid columns={3}>
@@ -5494,7 +5504,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
             <Box>
               <Typography id="quote-items" className="quoteSectionHeading" tabIndex={-1} component="h2" variant="h6" fontWeight={850}>Artículos a cotizar</Typography>
               <Typography variant="body2" color="text.secondary">
-                {erpCatalog ? 'Busca artículos en el ERP y consulta su precio y disponibilidad por bodega.' : 'Agrega los productos y revisa sus precios y plazos.'}
+                {erpCatalog ? 'Busca artículos sincronizados en Productos. El precio sugerido y las existencias por bodega se consultan en el ERP.' : 'Agrega los productos y revisa sus precios y plazos.'}
               </Typography>
             </Box>
             <Button variant="outlined" startIcon={<Add />} disabled={quoteItems.length >= 4 || (!erpCatalog && !products.length)} onClick={addItem}>Agregar artículo</Button>

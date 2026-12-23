@@ -8,7 +8,6 @@ using CrmSaas.Infrastructure.Persistence;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Text.Json;
@@ -37,13 +36,13 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
         var results = await erpCatalog.SearchAsync(company, q, ct);
         return Ok(results.Select(match => new
         {
-            id = match.IsNew ? $"erp:{match.Article.Id}" : match.Product.Id.ToString(),
+            id = match.Product.Id.ToString(),
             erpArticleId = match.Article.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            name = match.Article.Name, category = match.Product.Categoria,
-            brand = match.Article.Brand ?? match.Product.Marca, model = match.Product.Modelo,
-            line = match.Product.Linea, version = match.Product.Version, reference = match.Article.Code,
+            name = match.Product.Nombre, category = match.Product.Categoria,
+            brand = string.IsNullOrWhiteSpace(match.Product.Marca) ? match.Article.Brand : match.Product.Marca, model = match.Product.Modelo,
+            line = match.Product.Linea, version = match.Product.Version, reference = match.Product.Referencia,
             description = match.Product.Descripcion, engineCc = match.Product.Cilindraje, year = match.Product.Anio,
-            color = match.Product.Color, price = match.Article.Price ?? 0, soat = match.Product.Soat,
+            color = match.Product.Color ?? match.Article.Presentation, price = match.Article.Price ?? 0, soat = match.Product.Soat,
             registrationFee = match.Product.Matricula, taxes = match.Product.Impuestos, active = true,
             photos = Array.Empty<object>(), salesPointPrices = Array.Empty<object>(), erpWarehouses = match.Article.Warehouses
         }));
@@ -505,16 +504,7 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
         if (erpCompany is not null)
         {
             foreach (var match in erpProducts.Values)
-            {
-                if (match.IsNew) db.Productos.Add(match.Product);
-                else if (!match.Product.ErpArticuloId.HasValue)
-                {
-                    db.Productos.Attach(match.Product);
-                    match.Product.ErpEmpresaId = erpCompany.Id;
-                    match.Product.ErpArticuloId = match.Article.Id;
-                }
-                else db.Productos.Attach(match.Product);
-            }
+                db.Productos.Attach(match.Product);
         }
         quote.Producto = product;
         foreach (var item in quote.Items) item.Producto = products[item.ProductoId];
@@ -524,12 +514,7 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
         var whatsAppStatus = dto.SendByWhatsApp
             ? whatsApp.Queue(tenantContext.EmpresaId, ToDto(quote), dto.PhoneCountryCode, dto.PhoneNumber, dto.IsCash)
             : null;
-        try { await db.SaveChangesAsync(cancellationToken); }
-        catch (DbUpdateException error) when (erpCompany is not null && error.InnerException is SqlException { Number: 2601 or 2627 } sql
-            && sql.Message.Contains("IX_Productos_EmpresaId_ErpEmpresaId_ErpArticuloId", StringComparison.Ordinal))
-        {
-            throw new ErpCatalogChangedException("Otro asesor vinculó este artículo al mismo tiempo. Vuelve a guardar la cotización.");
-        }
+        await db.SaveChangesAsync(cancellationToken);
 
         return Ok(ToDto(quote) with { WhatsAppStatus = whatsAppStatus });
     }

@@ -295,12 +295,12 @@ Esta opcion permite que un administrador suba varios productos al sistema usando
 
 La carga masiva crea productos nuevos o actualiza productos existentes usando la **Referencia** como identificador. Solo los usuarios con rol **Administrador** pueden usar esta opcion.
 
-### Cotizar artículos del ERP
+### Sincronizar y cotizar artículos del ERP
 
-Si la empresa tiene un ERP vinculado, no se necesita sincronizar ni importar sus artículos al CRM. El administrador global revisa el vínculo en **Configuración → Empresa y acceso → Conexión con el ERP**.
+Si la empresa tiene un ERP vinculado, el administrador puede traer sus artículos desde **Catálogos → Productos → Sincronizar artículos del ERP**. La vista previa no cambia nada: indica cuántas fichas se vincularán, cuántas serán nuevas y cuáles necesitan revisión. Confirme solo después de revisar el resultado. Las fichas existentes conservan sus fotos, datos comerciales y referencias. La sincronización no borra ni reemplaza fichas.
 
 1. En el ERP, vaya a **Ventas → Lista de precios** para actualizar el precio de venta. Puede editarlo en pantalla o cargar un Excel y revisar los cambios antes de aplicarlos.
-2. En el CRM, abra una **Nueva cotización** y busque el artículo por código o nombre. Aparecen las bodegas con existencias de la empresa vinculada, aunque sean de otra sede.
+2. En el CRM, abra una **Nueva cotización** y busque el artículo sincronizado por código, referencia o nombre. Aparecen las bodegas con existencias de la empresa vinculada, aunque sean de otra sede. Los artículos nuevos del ERP se habilitan en el CRM después de sincronizar.
 3. Seleccione el artículo. **Precio a cotizar** se llena con el precio de lista del ERP; puede corregirlo para esta cotización. El precio de lista permanece visible como referencia. Si el ERP no tiene precio de lista, ingrese el precio manualmente. Esto no modifica el ERP ni reemplaza los descuentos configurados.
 4. Guarde la cotización. Si usó el precio de lista y cambió en el ERP, vuelva a seleccionar el artículo. Si la bodega ya no tiene disponibilidad, elija otra. Una cotización no reserva inventario y las cotizaciones anteriores conservan el precio con el que se guardaron.
 
@@ -723,7 +723,7 @@ La base de inventario se configura en la empresa porque identifica de donde sale
 2. Abra **Empresa y acceso → Conexión con el ERP**.
 3. En **Empresa del ERP**, elija la empresa por nombre y NIT y pulse **Guardar conexión**. Si aparece **Vinculada con…** y el NIT es correcto, no hace falta repetirlo.
 
-Con ese vínculo, la cotización consulta las existencias de **todas las bodegas de la empresa en el ERP**. La sede de la cotización sigue definiendo sus condiciones comerciales, pero no limita esa búsqueda.
+Con ese vínculo, sincronice el catálogo desde **Catálogos → Productos**. Al seleccionar un artículo sincronizado, la cotización consulta las existencias de **todas las bodegas de la empresa en el ERP**. La sede de la cotización sigue definiendo sus condiciones comerciales, pero no limita esa búsqueda.
 
 ### Sedes / puntos de venta
 

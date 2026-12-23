@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Text;
 using System.Text.RegularExpressions;
+using CrmSaas.Api.Services;
 using CrmSaas.Application.Abstractions;
 using CrmSaas.Application.DTOs;
 using CrmSaas.Domain.Entities;
@@ -18,7 +19,8 @@ namespace CrmSaas.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/products")]
-public sealed class ProductsController(CrmDbContext db, IConfiguration configuration, ITenantContext tenantContext, CrmSaas.Api.Services.ErpQuoteCatalog erpCatalog) : ControllerBase
+public sealed class ProductsController(CrmDbContext db, IConfiguration configuration, ITenantContext tenantContext,
+    ErpQuoteCatalog erpCatalog, ErpProductSync erpSync) : ControllerBase
 {
     private const string ExternalInventoryCategory = "Inventario externo";
     private const int MaxExternalInventorySyncRows = 1500;
@@ -54,8 +56,8 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
             .Include(x => x.PreciosPorSede).ThenInclude(x => x.PuntoVenta)
             .AsQueryable();
 
-        var hasErpCatalog = await erpCatalog.CompanyAsync(cancellationToken) is not null;
-        var inventoryConfig = hasErpCatalog ? null : await GetCurrentUserInventoryConfigAsync(cancellationToken);
+        var erpCompany = await erpCatalog.CompanyAsync(cancellationToken);
+        var inventoryConfig = erpCompany is not null ? null : await GetCurrentUserInventoryConfigAsync(cancellationToken);
         if (inventoryConfig is not null && !string.IsNullOrWhiteSpace(inventoryConfig.DatabaseName))
         {
             if (inventoryConfig.AllowedWarehouses.Count == 0)
@@ -80,8 +82,22 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
         var products = await query
             .OrderBy(x => x.Categoria).ThenBy(x => x.Nombre)
             .ToListAsync(cancellationToken);
-        return Ok(products.Select(ToDto).ToList());
+        return Ok(products.Select(product => ToDto(product) with
+        {
+            ErpArticleId = erpCompany is not null && product.ErpEmpresaId == erpCompany.Id
+                ? product.ErpArticuloId?.ToString(CultureInfo.InvariantCulture) : null
+        }).ToList());
     }
+
+    [HttpGet("erp-sync/preview")]
+    [Authorize(Roles = "Administrador")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<ErpSyncPreview> PreviewErpSync(CancellationToken cancellationToken) => erpSync.PreviewAsync(cancellationToken);
+
+    [HttpPost("erp-sync")]
+    [Authorize(Roles = "Administrador")]
+    public Task<ErpSyncResult> ApplyErpSync(ApplyErpSync request, CancellationToken cancellationToken) =>
+        erpSync.ApplyAsync(request.CompanyId, cancellationToken);
 
     [HttpGet("import-template")]
     [Authorize(Roles = "Administrador")]
@@ -256,18 +272,21 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
     [Authorize(Roles = "Administrador,Supervisor")]
     public async Task<ActionResult<ProductDto>> Update(Guid id, UpsertProductDto dto, CancellationToken cancellationToken)
     {
-        Validate(dto);
-        var category = await ResolveCategoryAsync(dto.Category, cancellationToken);
         var product = await db.Productos
             .Include(x => x.Fotos)
             .Include(x => x.PreciosPorSede).ThenInclude(x => x.PuntoVenta)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
             ?? throw new KeyNotFoundException("Producto no encontrado.");
+        var erpCompany = product.ErpArticuloId.HasValue ? await erpCatalog.CompanyAsync(cancellationToken) : null;
+        var linkedToErp = erpCompany is not null && erpCompany.Id == product.ErpEmpresaId;
+        Validate(dto, linkedToErp);
+        var categoryName = linkedToErp && string.Equals(product.Categoria, dto.Category.Trim(), StringComparison.OrdinalIgnoreCase)
+            ? product.Categoria : (await ResolveCategoryAsync(dto.Category, cancellationToken)).Nombre;
         var shouldActivateCompletedExternalProduct = product.Precio <= 0
             && dto.Price > 0
             && string.Equals(product.Categoria, ExternalInventoryCategory, StringComparison.OrdinalIgnoreCase);
         product.Nombre = dto.Name.Trim();
-        product.Categoria = category.Nombre;
+        product.Categoria = categoryName;
         product.Marca = dto.Brand.Trim();
         product.Modelo = dto.Model.Trim();
         product.Linea = NormalizeOptional(dto.Line);
@@ -284,7 +303,7 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
         product.FichaTecnica = NormalizeOptional(dto.TechnicalSheet);
         product.VigenteDesde = dto.PriceValidFrom;
         product.Activo = dto.Active || shouldActivateCompletedExternalProduct;
-        await ApplySalesPointPricesAsync(product, dto, category.Nombre, cancellationToken);
+        await ApplySalesPointPricesAsync(product, dto, categoryName, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return Ok(ToDto(product));
     }
@@ -420,12 +439,13 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
                 price.Activo))
             .ToList());
 
-    private static void Validate(UpsertProductDto dto)
+    private static void Validate(UpsertProductDto dto, bool allowZeroPrice = false)
     {
         if (string.IsNullOrWhiteSpace(dto.Name)) throw new ValidationException("El nombre del producto es obligatorio.");
         if (string.IsNullOrWhiteSpace(dto.Category)) throw new ValidationException("La categoria es obligatoria.");
         if (string.IsNullOrWhiteSpace(dto.Reference)) throw new ValidationException("La referencia es obligatoria.");
-        if (dto.Price <= 0) throw new ValidationException("El precio debe ser mayor a cero.");
+        if (dto.Price < 0 || (!allowZeroPrice && dto.Price == 0))
+            throw new ValidationException(allowZeroPrice ? "El precio no puede ser negativo." : "El precio debe ser mayor a cero.");
         if (dto.Soat < 0) throw new ValidationException("El SOAT no puede ser negativo.");
         if (dto.RegistrationFee < 0) throw new ValidationException("La matricula no puede ser negativa.");
         if (dto.Taxes < 0) throw new ValidationException("Los impuestos no pueden ser negativos.");
