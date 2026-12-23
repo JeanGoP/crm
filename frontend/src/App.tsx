@@ -5511,7 +5511,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
           </Stack>
           {quoteItems.map((item, index) => {
             const selectedProduct = selected(item);
-            const warehouses = item.erpProduct?.erpWarehouses ?? [];
+            const warehouses = item.erpProduct?.erpWarehouses?.filter(warehouse => warehouse.available > 0) ?? [];
             const chargeValues = quoteChargeValues(item, activeChargeConcepts, selectedProduct);
             const chargeTotals = quoteChargeTotals({ ...item, chargeValues }, activeChargeConcepts, selectedProduct);
             const simulationItem = { ...item, chargeValues, insurance: chargeTotals.insurance, administrativeFees: chargeTotals.administrativeFees };
@@ -5581,7 +5581,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                         updateItem(index, { inventoryWarehouseCode: warehouse?.code ?? '', inventoryWarehouseName: warehouse?.name ?? '' });
                       }}>
                         <MenuItem value="">Sin elegir bodega</MenuItem>
-                        {warehouses.map(warehouse => <MenuItem key={warehouse.code} value={warehouse.code} disabled={warehouse.available <= 0}>
+                        {warehouses.map(warehouse => <MenuItem key={warehouse.code} value={warehouse.code}>
                           {warehouse.name || warehouse.code} ({warehouse.code}) · {warehouse.available.toLocaleString('es-CO')} disponibles
                         </MenuItem>)}
                       </TextField>
@@ -5589,7 +5589,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                         {warehouses.map(warehouse => <Chip key={warehouse.code} size="small" variant="outlined"
                           label={`${warehouse.name || warehouse.code}: ${warehouse.available.toLocaleString('es-CO')}`} />)}
                       </Stack>
-                    </> : <Typography variant="caption" color="text.secondary">Sin existencias por bodega reportadas por el ERP.</Typography>}
+                    </> : <Typography variant="body2" color="text.secondary">Sin existencias en el ERP. Puedes cotizar; confirma la disponibilidad antes de prometer la entrega.</Typography>}
                   </Stack>}
                   {!erpCatalog && (item.inventoryChassisNumber || item.inventoryEngineNumber || item.inventoryWarehouseName) && <Alert severity="info" sx={{ gridColumn: { md: '1 / -1' }, py: 0.5 }}>
                     Unidad seleccionada: {item.inventoryWarehouseName || 'Bodega'}{item.inventoryChassisNumber ? ` · Chasis ${item.inventoryChassisNumber}` : ''}{item.inventoryEngineNumber ? ` · Motor ${item.inventoryEngineNumber}` : ''}

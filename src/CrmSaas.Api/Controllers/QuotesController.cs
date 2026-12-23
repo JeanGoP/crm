@@ -254,7 +254,7 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
             requestedItems = requestedItems.Select(item =>
             {
                 var match = erpProducts[ErpQuoteCatalog.ParseId(item.ErpArticleId)];
-                var warehouse = ErpQuoteCatalog.VerifyAvailability(match.Article, item.InventoryWarehouseCode);
+                var warehouse = ErpQuoteCatalog.ResolveAvailableWarehouse(match.Article, item.InventoryWarehouseCode);
                 return item with { ProductId = match.Product.Id, ProductPrice = ErpQuoteCatalog.ResolvePrice(match.Article, item.ProductPrice, item.UseManualPrice),
                     InventoryWarehouseCode = warehouse?.Code, InventoryWarehouseName = warehouse?.Name,
                     InventoryPresentation = null, InventorySerialNumber = null, InventoryEngineNumber = null, InventoryChassisNumber = null };
@@ -545,7 +545,6 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
             sources = sources.Select(item =>
             {
                 var match = erpProducts[ErpQuoteCatalog.ParseId(item.ErpArticleId)];
-                ErpQuoteCatalog.VerifyAvailability(match.Article, null);
                 return item with { ProductId = match.Product.Id, ProductPrice = ErpQuoteCatalog.ResolvePrice(match.Article, item.ProductPrice, item.UseManualPrice) };
             }).ToList();
             products = erpProducts.Values.ToDictionary(x => x.Product.Id, x => x.Product);

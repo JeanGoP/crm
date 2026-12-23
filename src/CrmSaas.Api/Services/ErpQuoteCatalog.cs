@@ -113,14 +113,12 @@ public sealed class ErpQuoteCatalog(CrmDbContext db, ITenantContext tenant, ICon
         return article.Price.Value;
     }
 
-    public static ErpQuoteWarehouse? VerifyAvailability(ErpQuoteArticle article, string? warehouseCode)
+    public static ErpQuoteWarehouse? ResolveAvailableWarehouse(ErpQuoteArticle article, string? warehouseCode)
     {
-        var available = article.Warehouses.Where(warehouse => warehouse.Available > 0).ToArray();
-        if (available.Length == 0)
-            throw new ErpCatalogChangedException($"El artículo {article.Code} ya no tiene existencias disponibles en el ERP.");
         if (string.IsNullOrWhiteSpace(warehouseCode)) return null;
-        return available.FirstOrDefault(warehouse => string.Equals(warehouse.Code, warehouseCode.Trim(), StringComparison.OrdinalIgnoreCase))
-            ?? throw new ErpCatalogChangedException($"La bodega elegida ya no tiene existencias de {article.Code}. Selecciona otra bodega.");
+        // The quote is not a reservation. If stock changed, save without promising that warehouse.
+        return article.Warehouses.FirstOrDefault(warehouse => warehouse.Available > 0
+            && string.Equals(warehouse.Code, warehouseCode.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task<IReadOnlyList<ErpQuoteProduct>> LoadLinkedAsync(ErpCompany company, IReadOnlyList<ErpQuoteArticle> articles, CancellationToken ct)

@@ -76,7 +76,7 @@ internal static class ErpQuoteCatalogChecks
                 [new("OTRA", "Bodega de otra sede", 5), new("MT", "Montelíbano", 0)], "0001", "NEGRO-AZUL"),
             new(secondId, "0002", "TV ERP", "ELECTRO", null, 550000, [new("OTRA", "Bodega de otra sede", 1)]),
             new(secondId + 1, "CONF-ERP", "ERP ambiguo", "MOTO", null, null, []),
-            new(secondId + 2, "SIN-EXISTENCIAS", "Artículo sin existencias", null, null, null, [])
+            new(secondId + 2, "SIN-EXISTENCIAS", "Artículo sin existencias", "ELECTRO", null, null, [])
         ];
         using var fake = new FakeErp(articles);
         using var erp = new HttpClient(fake);
@@ -139,6 +139,9 @@ internal static class ErpQuoteCatalogChecks
         };
         var first = new CreateQuoteItemDto(Guid.Empty, 1500000m, 0, 0, null, 0, 0, 0, 0, "otra", "Nombre no autorizado", ErpArticleId: priceId);
         var second = first with { ErpArticleId = secondId.ToString(), ProductPrice = 550000m, InventoryWarehouseCode = null };
+        var noStock = first with { ErpArticleId = (secondId + 2).ToString(), ProductPrice = 750000m, UseManualPrice = true };
+        Check((await catalog.SearchAsync(company, "SIN-EXISTENCIAS", default)).Single().Article.Warehouses.Count == 0,
+            "La búsqueda muestra artículos sincronizados aunque no tengan existencias.");
         var dto = new CreateQuoteDto(TipoIdentificacionColombia.CedulaCiudadania, null, null, null,
             "Persona", null, "Ficticia", null, "+57", "3000000199", null, Guid.Empty, [first, second],
             0, 0, 0, 0, 0, point.Id, null, null, IsCash: true);
@@ -155,6 +158,12 @@ internal static class ErpQuoteCatalogChecks
             "La simulación individual recalcula con el precio digitado y conserva los cargos de la ficha.");
         projected = (QuoteSimulationResultDto)((OkObjectResult)(await controller.Simulate(simulation with
         {
+            ErpArticleId = noStock.ErpArticleId, ProductPrice = noStock.ProductPrice, UseManualPrice = true
+        }, default)).Result!).Value!;
+        Check(projected.DiscountedProductPrice == noStock.ProductPrice && projected.FinancingOptions?.Count == 2,
+            "Se pueden calcular plazos para artículos sin existencias.");
+        projected = (QuoteSimulationResultDto)((OkObjectResult)(await controller.Simulate(simulation with
+        {
             Items = [new(Guid.Empty, manualPrice, 0, 0, priceId, UseManualPrice: true), new(Guid.Empty, 550000m, 0, 0, second.ErpArticleId)]
         }, default)).Result!).Value!;
         Check(projected.DiscountedProductPrice == 1950000.25m, "La financiación global admite un precio de lista y otro manual.");
@@ -165,16 +174,12 @@ internal static class ErpQuoteCatalogChecks
         }
         catch (ValidationException) { }
 
-        foreach (var invalid in new [] { first with { ProductPrice = 100 }, first with
-            { ProductPrice = manualPrice, UseManualPrice = true, InventoryWarehouseCode = "MT" } })
+        try
         {
-            try
-            {
-                await controller.Create(dto with { Items = [invalid, second] }, default);
-                throw new Exception("Debe rechazar un precio desactualizado o una bodega sin existencias.");
-            }
-            catch (ErpCatalogChangedException) { }
+            await controller.Create(dto with { Items = [first with { ProductPrice = 100 }, second] }, default);
+            throw new Exception("Debe rechazar un precio de lista desactualizado.");
         }
+        catch (ErpCatalogChangedException) { }
         try
         {
             await controller.Create(dto with { Items = [first with { ErpArticleId = null, ProductId = existing.Id }] }, default);
@@ -184,21 +189,23 @@ internal static class ErpQuoteCatalogChecks
         Check(await db.Cotizaciones.CountAsync() == 0 && await db.Productos.CountAsync() == 5, "Los rechazos no dejan cambios parciales.");
         var created = (QuoteDto)((OkObjectResult)(await controller.Create(dto with
         {
-            Items = [first with { ProductPrice = manualPrice, UseManualPrice = true }, second]
+            Items = [first with { ProductPrice = manualPrice, UseManualPrice = true }, second, noStock]
         }, default)).Result!).Value!;
         Check(created.IsBundle && created.ProductId == existing.Id && created.SalesPointId == point.Id &&
             created.Items.First().InventoryWarehouseName == "Bodega de otra sede" && created.Items.First().ProductPrice == manualPrice &&
-            created.Items.Last().ProductPrice == 550000m, "El vendedor cotiza con precio manual y de lista, sin restricción por bodega.");
+            created.Items.ElementAt(1).ProductPrice == 550000m && created.Items.Last().ProductPrice == 750000m
+            && created.Items.Last().InventoryWarehouseCode is null && created.Items.Last().InventoryWarehouseName is null,
+            "El vendedor cotiza sin stock; no se registra una bodega que no pueda suministrarlo.");
         db.ChangeTracker.Clear();
         var persisted = await db.Cotizaciones.Include(x => x.Items).ThenInclude(x => x.Producto).SingleAsync();
         Check(persisted.Items.All(x => x.Producto?.ErpEmpresaId == 91) && await db.Productos.CountAsync() == 5,
             "Conserva una ficha por artículo y ambos quedan disponibles para el flujo de crédito.");
-        Check(persisted.PrecioProducto == 1950000.25m && persisted.Items.Single(x => x.ProductoId == existing.Id).PrecioProducto == manualPrice,
+        Check(persisted.PrecioProducto == 2700000.25m && persisted.Items.Single(x => x.ProductoId == existing.Id).PrecioProducto == manualPrice,
             "El precio manual se guarda en la cotización, incluido el valor global.");
         Check((await db.Productos.SingleAsync(x => x.Id == existing.Id)).Precio == 100m, "El precio del ERP no sobrescribe el histórico de la ficha local.");
         tenant.SetTenant(Guid.NewGuid());
         Check(await catalog.CompanyAsync(default) is null && await db.Productos.CountAsync() == 0, "Otra empresa no tiene acceso al vínculo ni a las fichas.");
-        Console.WriteLine("OK: precios sugeridos y manuales del ERP en cotizaciones, financiación global y bodega de otra sede.");
+        Console.WriteLine("OK: precios sugeridos y manuales del ERP en cotizaciones, financiación global, sin existencias y bodega de otra sede.");
     }
 
     private static void Check(bool condition, string message)
@@ -230,7 +237,8 @@ internal static class ErpQuoteCatalogChecks
                 return new HttpResponseMessage { Content = JsonContent.Create(new { items = page, syncAfterId = cursor }) };
             }
             var result = root.GetProperty("articleIds") is { ValueKind: JsonValueKind.Array } ids
-                ? items.Where(x => ids.EnumerateArray().Any(id => id.GetInt64() == x.Id)).ToArray() : [items[0]];
+                ? items.Where(x => ids.EnumerateArray().Any(id => id.GetInt64() == x.Id)).ToArray()
+                : root.GetProperty("query").GetString() == "SIN-EXISTENCIAS" ? [items[3]] : [items[0]];
             return new HttpResponseMessage { Content = JsonContent.Create(new { items = result }) };
         }
     }

@@ -94,7 +94,7 @@ export function ErpQuoteProductPicker({ value, onChange }: {
       loadingText="Buscando artículos sincronizados…"
       clearOnBlur={false}
       noOptionsText={!canSearch ? 'Escribe al menos 2 caracteres.' : current?.failed ? 'No se pudo consultar el catálogo.'
-        : 'No hay artículos sincronizados con existencias que coincidan. Pide a un administrador que revise la sincronización en Productos.'}
+        : 'No encontramos un artículo activo y sincronizado. Pide a un administrador que revise la sincronización en Productos.'}
       isOptionEqualToValue={(option, item) => option.erpArticleId === item.erpArticleId}
       getOptionLabel={productLabel}
       getOptionKey={option => option.erpArticleId ?? option.id}
@@ -120,7 +120,11 @@ export function ErpQuoteProductPicker({ value, onChange }: {
               {[product.reference, product.category, product.color].filter(Boolean).join(' · ')}
             </Typography>
           </Box>
-          <Typography fontWeight={800} variant="body2">{erpQuotePrice(product.price)}</Typography>
+          <Stack alignItems="flex-end" sx={{ flexShrink: 0 }}>
+            <Typography fontWeight={800} variant="body2">{erpQuotePrice(product.price)}</Typography>
+            {!product.erpWarehouses?.some(warehouse => warehouse.available > 0) &&
+              <Typography variant="caption" color="text.secondary">Sin existencias</Typography>}
+          </Stack>
         </Box>;
       }}
     />
