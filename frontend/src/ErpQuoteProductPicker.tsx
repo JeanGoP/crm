@@ -95,7 +95,7 @@ export function ErpQuoteProductPicker({ value, onChange }: {
       loadingText="Buscando artículos sincronizados…"
       clearOnBlur={false}
       noOptionsText={!canSearch ? 'Escribe al menos 2 caracteres.' : current?.failed ? 'No se pudo consultar el catálogo.'
-        : 'No encontramos un artículo activo y sincronizado. Pide a un administrador que revise la sincronización en Productos.'}
+        : 'No encontramos un artículo activo y sincronizado. Puedes revisar la sincronización en Productos.'}
       isOptionEqualToValue={(option, item) => option.erpArticleId === item.erpArticleId}
       getOptionLabel={productLabel}
       getOptionKey={option => option.erpArticleId ?? option.id}

@@ -26,6 +26,12 @@ internal static class ErpQuoteCatalogChecks
         const long firstId = 9007199254740993, secondId = 9007199254740994;
         const string priceId = "9007199254740993";
         Check(ErpQuoteCatalog.ParseId(priceId) == firstId, "Conserva identificadores mayores que el entero seguro de JavaScript.");
+        Check(typeof(ProductsController).GetCustomAttribute<AuthorizeAttribute>() is not null, "Productos requiere autenticación.");
+        foreach (var action in new[] { "PreviewErpSync", "ApplyErpSync" })
+            Check(string.IsNullOrEmpty(typeof(ProductsController).GetMethod(action)?.GetCustomAttribute<AuthorizeAttribute>()?.Roles),
+                "La sincronización no exige rol de administrador.");
+        Check(typeof(ProductsController).GetMethod("Import") is null && typeof(ProductsController).GetMethod("DownloadImportTemplate") is null,
+            "La carga masiva por CSV y su plantilla ya no están disponibles.");
         var unpriced = new ErpQuoteArticle(firstId, "SIN-PRECIO", "Artículo QA", null, null, null, []);
         Check(ErpQuoteCatalog.ResolvePrice(unpriced, 1345000.75m, true) == 1345000.75m,
             "Permite ingresar un precio manual para un artículo sin precio de lista.");
@@ -84,9 +90,20 @@ internal static class ErpQuoteCatalogChecks
         var catalog = new ErpQuoteCatalog(db, tenant, new ConfigurationBuilder().Build(), new ClientFactory(erp), token, NullLogger<ErpQuoteCatalog>.Instance);
         var company = (await catalog.CompanyAsync(default))!;
         var sync = new ErpProductSync(db, tenant, catalog);
-        foreach (var action in new[] { "PreviewErpSync", "ApplyErpSync" })
-            Check(typeof(ProductsController).GetMethod(action)?.GetCustomAttribute<AuthorizeAttribute>()?.Roles == "Administrador",
-                "Solo el administrador puede sincronizar.");
+        var productsController = new ProductsController(db, new ConfigurationBuilder().Build(), tenant, catalog, sync)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        var httpContext = productsController.ControllerContext.HttpContext;
+        ClaimsPrincipal UserFrom(Guid id) => new(new ClaimsIdentity([
+            new Claim(ClaimTypes.Role, "Vendedor"), new Claim("empresa_id", id.ToString())], "qa"));
+        Check((await productsController.PreviewErpSync(default)).Result is ForbidResult,
+            "No admite una sesión sin autenticación.");
+        httpContext.User = UserFrom(Guid.NewGuid());
+        Check((await productsController.PreviewErpSync(default)).Result is ForbidResult
+            && (await productsController.ApplyErpSync(new(companyId), default)).Result is ForbidResult,
+            "El vendedor no puede consultar ni aplicar una sincronización para otra empresa.");
+        httpContext.User = UserFrom(companyId);
         Check((await catalog.SearchAsync(company, "Nevera", default)).Count == 0, "Una ficha sin sincronizar no aparece al cotizar.");
         try
         {
@@ -94,7 +111,7 @@ internal static class ErpQuoteCatalogChecks
             throw new Exception("No puede cotizar directamente un artículo no sincronizado.");
         }
         catch (ErpCatalogChangedException) { }
-        var preview = await sync.PreviewAsync(default);
+        var preview = (await productsController.PreviewErpSync(default)).Value;
         Check(preview is { Total: 4, Linked: 0, ToLink: 1, ToCreate: 2, Conflicts: 1 } &&
             preview.CompanyId == companyId && await db.Productos.CountAsync() == 3,
             "Vista previa: un vínculo, dos fichas nuevas (incluida la que no tiene existencias) y un conflicto, sin escribir.");
@@ -113,7 +130,7 @@ internal static class ErpQuoteCatalogChecks
         catch (ErpCatalogChangedException) { }
         Check(await db.Productos.CountAsync() == 3, "El error del ERP no aplica cambios parciales.");
         fake.Legacy = false;
-        var outcome = await sync.ApplyAsync(companyId, default);
+        var outcome = (await productsController.ApplyErpSync(new(companyId), default)).Value;
         Check(outcome is { Scanned: 4, Linked: 1, Created: 2, AlreadyLinked: 0, Conflicts: 1 }, "Aplica exclusivamente cambios seguros.");
         outcome = await sync.ApplyAsync(companyId, default);
         Check(outcome is { Linked: 0, Created: 0, AlreadyLinked: 3, Conflicts: 1 }, "El segundo intento no crea duplicados.");

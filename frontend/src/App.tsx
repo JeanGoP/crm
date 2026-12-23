@@ -251,7 +251,6 @@ const navGroups: NavGroup[] = [
 
 type Notice = { type: 'success' | 'error' | 'info'; text: string };
 type FormMode<T> = { open: boolean; item?: T };
-type ProductImportResult = { created: number; updated: number; totalErrors: number; errors: string[] };
 
 const emptyCustomer = {
   identificationType: 1,
@@ -381,9 +380,9 @@ function Layout() {
   const [moduleSearch, setModuleSearch] = useState('');
   const canManageCredit = user?.roles.some((role) => role === 'Administrador' || role === 'Supervisor' || role === 'Aprobador de créditos') ?? false;
   const isCreditApproverOnly = user?.roles.includes('Aprobador de créditos') && !user.roles.some((role) => role === 'Administrador' || role === 'Supervisor' || role === 'Vendedor');
-  const visibleNavGroups = useMemo(() => (isCreditApproverOnly ? navGroups.filter((group) => group.key === 'credito') : navGroups).map((group) => ({ ...group, items: group.items
+  const visibleNavGroups = useMemo(() => (isCreditApproverOnly ? navGroups.filter((group) => group.key === 'credito' || group.key === 'catalogos') : navGroups).map((group) => ({ ...group, items: group.items
     .filter((item) => !item.managerOnly || canManageCredit)
-    .filter((item) => !isCreditApproverOnly || item.to === '/tablero-creditos' || item.to === '/solicitudes-credito')
+    .filter((item) => !isCreditApproverOnly || item.to === '/tablero-creditos' || item.to === '/solicitudes-credito' || item.to === '/productos')
     .map((item) => item.to === '/' ? { ...item, label: canManageCredit ? 'Tablero del equipo' : 'Mi trabajo' } : item)
   })), [canManageCredit, isCreditApproverOnly]);
   const activeGroup = visibleNavGroups.find((group) => isNavGroupActive(group, location.pathname));
@@ -1277,15 +1276,12 @@ function ProductsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { data: rows = [], loading, error, reload, setData } = useResource<Product[]>('/api/products', []);
-  const roles = useAuthStore((s) => s.user?.roles ?? []);
   const isGlobalAdmin = useAuthStore((s) => s.user?.email?.toLowerCase() === 'admin@demo.com');
   const companyId = useAuthStore((s) => s.user?.email?.toLowerCase() === 'admin@demo.com'
     ? s.activeCompanyId ?? s.user.companyId : s.user?.companyId);
   const [confirm, setConfirm] = useState<Product>();
   const [notice, setNotice] = useState<Notice>();
-  const [importing, setImporting] = useState(false);
   const canManage = useCanManage();
-  const canBulkImport = roles.includes('Administrador');
   const savedProduct = (location.state as { productSaved?: 'created' | 'updated' } | null)?.productSaved;
   useEffect(() => {
     if (!savedProduct) return;
@@ -1301,64 +1297,9 @@ function ProductsPage() {
     setConfirm(undefined);
   };
 
-  const downloadImportTemplate = async () => {
-    try {
-      const response = await api.get('/api/products/import-template', { responseType: 'blob' });
-      const url = URL.createObjectURL(response.data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'plantilla_productos.csv';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setNotice({ type: 'error', text: apiError(err) });
-    }
-  };
-
-  const importProducts = async (file?: File) => {
-    if (!file) return;
-    setImporting(true);
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const { data } = await api.post<ProductImportResult>('/api/products/import', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
-      await reload();
-      const errorText = data.totalErrors > 0 ? ` Errores: ${data.errors.slice(0, 3).join(' | ')}${data.totalErrors > 3 ? '...' : ''}` : '';
-      setNotice({
-        type: data.totalErrors > 0 ? 'info' : 'success',
-        text: `Carga finalizada. Creados: ${data.created}. Actualizados: ${data.updated}.${errorText}`
-      });
-    } catch (err) {
-      setNotice({ type: 'error', text: apiError(err) });
-    } finally {
-      setImporting(false);
-    }
-  };
-
   return <Stack spacing={3}>
     <Header title="Productos" action={canManage ? 'Nuevo producto' : undefined} onAction={() => navigate('/productos/nuevo')} onRefresh={reload} />
-    {canBulkImport && <ErpProductSync key={companyId} companyId={companyId} canConfigureErp={isGlobalAdmin} onSynced={reload} />}
-    {canBulkImport && <Card><CardContent>
-      <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', md: 'center' }} gap={1.5}>
-        <Box>
-          <Typography fontWeight={900}>Carga masiva de productos</Typography>
-          <Typography color="text.secondary" fontSize={13}>Importa fichas al catálogo local con la plantilla CSV. Esta carga no cambia los precios oficiales del ERP.</Typography>
-        </Box>
-        <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}>
-          <Button variant="outlined" startIcon={<Download />} onClick={() => void downloadImportTemplate()}>Descargar plantilla</Button>
-          <Button component="label" variant="contained" startIcon={<UploadFile />} disabled={importing}>
-            {importing ? 'Subiendo...' : 'Subir productos'}
-            <input hidden type="file" accept=".csv,text/csv" onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.currentTarget.value = '';
-              void importProducts(file);
-            }} />
-          </Button>
-        </Stack>
-      </Stack>
-    </CardContent></Card>}
+    <ErpProductSync key={companyId} companyId={companyId} canConfigureErp={isGlobalAdmin} onSynced={reload} />
     <StatusBar loading={loading} error={error} />
     <CompactRecordsTable label="Productos" searchLabel="Buscar producto" placeholder="Producto, categoría, marca o referencia"
       headers={[['Acciones', 85], ['Producto', 310], ['Fotos', 100], ['Categoría', 160], ['Marca', 145], ['Referencia', 190], ['Características', 260], ['Cargos', 170, 'right'], ['Precio', 150, 'right'], ['Estado', 155]]}

@@ -280,24 +280,9 @@ Si esos cargos estan configurados en el producto, al seleccionarlo en una cotiza
 
 La foto marcada como **Foto PDF** sera la imagen comercial que aparecera en el PDF de cotizacion. El sistema admite imagenes **JPG/JPEG** y **PNG compatibles** para imprimirlas en el PDF.
 
-### Carga masiva de productos
-
-Esta opcion permite que un administrador suba varios productos al sistema usando una plantilla compatible con Excel.
-
-1. Entre a **Productos**.
-2. En **Carga masiva de productos**, presione **Descargar plantilla**.
-3. Abra el archivo CSV en Excel.
-4. Diligencie una fila por cada producto.
-5. Guarde el archivo en formato CSV.
-6. Regrese a **Productos** y presione **Subir productos**.
-7. Seleccione el archivo diligenciado.
-8. Revise el mensaje final con productos creados, actualizados y posibles errores por fila.
-
-La carga masiva crea productos nuevos o actualiza productos existentes usando la **Referencia** como identificador. Solo los usuarios con rol **Administrador** pueden usar esta opcion.
-
 ### Sincronizar y cotizar artículos del ERP
 
-El botón **Catálogos → Productos → Sincronizar artículos del ERP** está disponible para el administrador de cada empresa. Si todavía no hay una conexión, el botón indica cómo vincular la empresa activa con su empresa en el ERP. Cada sincronización se hace por separado. La vista previa no cambia nada: indica cuántas fichas se vincularán, cuántas serán nuevas y cuáles necesitan revisión. Confirme solo después de revisar el resultado. Las fichas existentes conservan sus fotos, datos comerciales y referencias. La sincronización no borra ni reemplaza fichas.
+El botón **Catálogos → Productos → Sincronizar artículos del ERP** está disponible para todos los usuarios con sesión activa. Cada usuario sincroniza solo el catálogo de la empresa en la que trabaja. Si todavía no hay una conexión, el administrador global debe vincularla una sola vez. La vista previa no cambia nada: indica cuántas fichas se vincularán, cuántas serán nuevas y cuáles necesitan revisión. Confirme solo después de revisar el resultado. Las fichas existentes conservan sus fotos, datos comerciales y referencias. La sincronización no borra ni reemplaza fichas.
 
 1. En el ERP, vaya a **Ventas → Lista de precios** para actualizar el precio de venta. Puede editarlo en pantalla o cargar un Excel y revisar los cambios antes de aplicarlos.
 2. En el CRM, abra una **Nueva cotización** y busque el artículo sincronizado por código, referencia o nombre. Aparecen las bodegas con existencias de la empresa vinculada, aunque sean de otra sede. Los artículos sin existencias también se pueden seleccionar y cotizar. Los artículos nuevos del ERP se habilitan en el CRM después de sincronizar.
@@ -306,7 +291,7 @@ El botón **Catálogos → Productos → Sincronizar artículos del ERP** está 
 
 Ejemplo: si una nevera no tiene existencias en Montelíbano, pero sí en otra bodega de la misma empresa, el asesor puede cotizarla sin cambiar la sede de la cotización.
 
-Las fichas, fotos y cargos comerciales ya registrados en el CRM se conservan. Las empresas sin ERP vinculado siguen usando sus productos locales y pueden cargarlos por CSV.
+Las fichas, fotos y cargos comerciales ya registrados en el CRM se conservan. Las empresas sin ERP vinculado siguen usando sus productos locales; los usuarios autorizados pueden registrarlos o editarlos de forma individual.
 
 ### Recomendacion de uso
 

@@ -44,7 +44,7 @@ const path = '/api/products/erp-sync';
 
 function syncError(error: unknown, applying = false) {
   const response = error as AxiosError<{ detail?: string }>;
-  if (response.response?.status === 403) return 'Solo un administrador puede sincronizar artículos.';
+  if (response.response?.status === 403) return 'Tu sesión no tiene acceso al catálogo de esta empresa.';
   if (response.response?.data?.detail) return response.response.data.detail;
   if (applying) return 'No se pudo confirmar el resultado. Consulta la vista previa de nuevo antes de reintentar.';
   return 'No se pudo consultar la conexión con el ERP. Intenta de nuevo.';
@@ -104,7 +104,7 @@ export function ErpProductSync({ onSynced, companyId, canConfigureErp }: {
 
   const apply = async () => {
     if (applying.current || state?.mode !== 'preview' || state.data.toLink + state.data.toCreate <= 0
-      || selectedCompany() !== companyId || !useAuthStore.getState().user?.roles.includes('Administrador')) return;
+      || selectedCompany() !== companyId) return;
     applying.current = true;
     setState({ mode: 'applying' });
     try {
