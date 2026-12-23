@@ -9,6 +9,7 @@ const priceFormat = new Intl.NumberFormat('es-CO', { style: 'currency', currency
 const amountFormat = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
 const productLabel = (item: Product) => [item.name || item.model || item.reference, item.reference, item.color]
   .filter((part, index, parts) => part && parts.indexOf(part) === index).join(' · ');
+const hasStock = (item: Product) => item.erpWarehouses?.some(warehouse => warehouse.available > 0) ?? false;
 
 export function erpQuotePrice(price: number) {
   return Number.isFinite(price) && price > 0 ? priceFormat.format(price) : 'Sin precio';
@@ -110,7 +111,9 @@ export function ErpQuoteProductPicker({ value, onChange }: {
       }}
       renderInput={params => <TextField {...params} label="Producto sincronizado" placeholder="Buscar por nombre o referencia"
         inputProps={{ ...params.inputProps, maxLength: 100 }}
-        helperText={!value ? 'Escribe al menos 2 caracteres para buscar.' : input ? `Seleccionado: ${productLabel(value)}` : undefined} />}
+        helperText={!value ? 'Escribe al menos 2 caracteres para buscar.'
+          : input ? `Seleccionado: ${productLabel(value)}`
+          : !hasStock(value) ? 'Sin existencias en el ERP. Puedes cotizar.' : undefined} />}
       renderOption={(props, product) => {
         const { key, ...optionProps } = props;
         return <Box component="li" key={key} {...optionProps} sx={{ gap: 1.25 }}>
@@ -119,12 +122,9 @@ export function ErpQuoteProductPicker({ value, onChange }: {
             <Typography variant="caption" color="text.secondary" noWrap display="block">
               {[product.reference, product.category, product.color].filter(Boolean).join(' · ')}
             </Typography>
+            {!hasStock(product) && <Typography variant="caption" color="text.secondary" display="block">Sin existencias</Typography>}
           </Box>
-          <Stack alignItems="flex-end" sx={{ flexShrink: 0 }}>
-            <Typography fontWeight={800} variant="body2">{erpQuotePrice(product.price)}</Typography>
-            {!product.erpWarehouses?.some(warehouse => warehouse.available > 0) &&
-              <Typography variant="caption" color="text.secondary">Sin existencias</Typography>}
-          </Stack>
+          <Typography fontWeight={800} variant="body2" sx={{ flexShrink: 0 }}>{erpQuotePrice(product.price)}</Typography>
         </Box>;
       }}
     />

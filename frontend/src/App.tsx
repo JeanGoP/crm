@@ -5574,8 +5574,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                       </Box>
                     )}
                   />}
-                  {erpCatalog && selectedProduct && <Stack spacing={.75} sx={{ gridColumn: { xs: '1', sm: 'span 2' }, minWidth: 0 }}>
-                    {warehouses.length > 0 ? <>
+                  {erpCatalog && warehouses.length > 0 && <Stack spacing={.75} sx={{ gridColumn: { xs: '1', sm: 'span 2' }, minWidth: 0 }}>
                       <TextField select label="Bodega (opcional)" value={item.inventoryWarehouseCode} onChange={event => {
                         const warehouse = warehouses.find(candidate => candidate.code === event.target.value);
                         updateItem(index, { inventoryWarehouseCode: warehouse?.code ?? '', inventoryWarehouseName: warehouse?.name ?? '' });
@@ -5589,7 +5588,6 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
                         {warehouses.map(warehouse => <Chip key={warehouse.code} size="small" variant="outlined"
                           label={`${warehouse.name || warehouse.code}: ${warehouse.available.toLocaleString('es-CO')}`} />)}
                       </Stack>
-                    </> : <Typography variant="body2" color="text.secondary">Sin existencias en el ERP. Puedes cotizar; confirma la disponibilidad antes de prometer la entrega.</Typography>}
                   </Stack>}
                   {!erpCatalog && (item.inventoryChassisNumber || item.inventoryEngineNumber || item.inventoryWarehouseName) && <Alert severity="info" sx={{ gridColumn: { md: '1 / -1' }, py: 0.5 }}>
                     Unidad seleccionada: {item.inventoryWarehouseName || 'Bodega'}{item.inventoryChassisNumber ? ` · Chasis ${item.inventoryChassisNumber}` : ''}{item.inventoryEngineNumber ? ` · Motor ${item.inventoryEngineNumber}` : ''}
