@@ -1278,6 +1278,7 @@ function ProductsPage() {
   const location = useLocation();
   const { data: rows = [], loading, error, reload, setData } = useResource<Product[]>('/api/products', []);
   const roles = useAuthStore((s) => s.user?.roles ?? []);
+  const isGlobalAdmin = useAuthStore((s) => s.user?.email?.toLowerCase() === 'admin@demo.com');
   const companyId = useAuthStore((s) => s.user?.email?.toLowerCase() === 'admin@demo.com'
     ? s.activeCompanyId ?? s.user.companyId : s.user?.companyId);
   const [confirm, setConfirm] = useState<Product>();
@@ -1338,7 +1339,7 @@ function ProductsPage() {
 
   return <Stack spacing={3}>
     <Header title="Productos" action={canManage ? 'Nuevo producto' : undefined} onAction={() => navigate('/productos/nuevo')} onRefresh={reload} />
-    {canBulkImport && <ErpProductSync key={companyId} companyId={companyId} onSynced={reload} />}
+    {canBulkImport && <ErpProductSync key={companyId} companyId={companyId} canConfigureErp={isGlobalAdmin} onSynced={reload} />}
     {canBulkImport && <Card><CardContent>
       <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', md: 'center' }} gap={1.5}>
         <Box>
@@ -3798,6 +3799,8 @@ function SettingsPage() {
   const canManage = useCanManage();
   const isAdmin = user?.roles.includes('Administrador') ?? false;
   const isGlobalAdmin = user?.email?.toLowerCase() === 'admin@demo.com';
+  const [settingsParams] = useSearchParams();
+  const openErpSection = isGlobalAdmin && settingsParams.get('seccion') === 'erp';
   const { data: companies = [], loading: loadingCompanies, error: companiesError, reload: reloadCompanies, setData: setCompanies } = useResource<Company[]>('/api/companies', []);
   const { data: users = [], loading: loadingUsers, error: usersError, reload: reloadUsers, setData: setUsers } = useResource<User[]>('/api/users', []);
   const { data: products = [], loading: loadingProducts, error: productsError } = useResource<Product[]>('/api/products', []);
@@ -3814,7 +3817,7 @@ function SettingsPage() {
   const [salesPointForm, setSalesPointForm] = useRecordForm<SalesPoint>('sede', salesPoints);
   const [promotionForm, setPromotionForm] = useRecordForm<Promotion>('promocion', promotions);
   const [notice, setNotice] = useState<Notice>();
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>(openErpSection ? 'erp' : 'general');
   const [expandedSettingsGroup, setExpandedSettingsGroup] = useState('empresa');
   const [userSearch, setUserSearch] = useState('');
   const [userRole, setUserRole] = useState('');
@@ -4165,10 +4168,13 @@ function SettingsPage() {
       <StatusBar loading={loadingFinancialSettings} error={financialSettingsError} />
     </Stack></CardContent></Card>}
     {settingsSection === 'erp' && isGlobalAdmin && <Card><CardContent><Stack spacing={2}>
-      <Box>
-        <Typography variant="h5" fontWeight={900}>Conexión con el ERP</Typography>
-        <Typography color="text.secondary" fontSize={14}>Escoge una vez la empresa del ERP que recibirá los créditos aprobados de {currentCompanyName}.</Typography>
-      </Box>
+      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'flex-start' }} justifyContent="space-between" gap={1}>
+        <Box>
+          <Typography variant="h5" fontWeight={900}>Conexión con el ERP</Typography>
+          <Typography color="text.secondary" fontSize={14}>Vincula la empresa del ERP que proveerá los productos y recibirá los créditos aprobados de {currentCompanyName}.</Typography>
+        </Box>
+        {openErpSection && <Button component={NavLink} to="/productos" variant="outlined" sx={{ flexShrink: 0 }}>Volver a Productos</Button>}
+      </Stack>
       {erpIntegration?.selectedCompanyId && <Alert severity="success">Vinculada con {erpIntegration.selectedCompanyName} · NIT {erpIntegration.selectedCompanyNit}</Alert>}
       {erpIntegration?.selectedCompanyId && !erpIntegration.sendingEnabled && <Alert severity="warning">Empresa vinculada. El envío automático está pendiente de habilitar en el servidor.</Alert>}
       {!erpIntegration?.available && <Alert severity="info">{erpIntegration?.message ?? 'Consultando empresas disponibles en el ERP.'}</Alert>}

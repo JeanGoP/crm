@@ -297,7 +297,7 @@ La carga masiva crea productos nuevos o actualiza productos existentes usando la
 
 ### Sincronizar y cotizar artículos del ERP
 
-Si la empresa tiene un ERP vinculado, el administrador puede traer sus artículos desde **Catálogos → Productos → Sincronizar artículos del ERP**. La vista previa no cambia nada: indica cuántas fichas se vincularán, cuántas serán nuevas y cuáles necesitan revisión. Confirme solo después de revisar el resultado. Las fichas existentes conservan sus fotos, datos comerciales y referencias. La sincronización no borra ni reemplaza fichas.
+El botón **Catálogos → Productos → Sincronizar artículos del ERP** está disponible para el administrador de cada empresa. Si todavía no hay una conexión, el botón indica cómo vincular la empresa activa con su empresa en el ERP. Cada sincronización se hace por separado. La vista previa no cambia nada: indica cuántas fichas se vincularán, cuántas serán nuevas y cuáles necesitan revisión. Confirme solo después de revisar el resultado. Las fichas existentes conservan sus fotos, datos comerciales y referencias. La sincronización no borra ni reemplaza fichas.
 
 1. En el ERP, vaya a **Ventas → Lista de precios** para actualizar el precio de venta. Puede editarlo en pantalla o cargar un Excel y revisar los cambios antes de aplicarlos.
 2. En el CRM, abra una **Nueva cotización** y busque el artículo sincronizado por código, referencia o nombre. Aparecen las bodegas con existencias de la empresa vinculada, aunque sean de otra sede. Los artículos sin existencias también se pueden seleccionar y cotizar. Los artículos nuevos del ERP se habilitan en el CRM después de sincronizar.

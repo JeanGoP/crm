@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Alert, Box, Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Stack, Typography } from '@mui/material';
 import SyncAlt from '@mui/icons-material/SyncAlt';
+import { Link } from 'react-router-dom';
 import type { AxiosError } from 'axios';
 import { api } from './api';
 import { useAuthStore } from './store';
@@ -32,6 +33,7 @@ interface SyncResult {
 
 type SyncState =
   | { mode: 'loading' }
+  | { mode: 'unlinked' }
   | { mode: 'preview'; data: SyncPreview }
   | { mode: 'applying' }
   | { mode: 'result'; data: SyncResult }
@@ -53,14 +55,16 @@ function selectedCompany() {
   return user?.email?.toLowerCase() === 'admin@demo.com' ? activeCompanyId ?? user.companyId : user?.companyId;
 }
 
-export function ErpProductSync({ onSynced, companyId }: { onSynced: () => Promise<void>; companyId?: string }) {
+export function ErpProductSync({ onSynced, companyId, canConfigureErp }: {
+  onSynced: () => Promise<void>;
+  companyId?: string;
+  canConfigureErp: boolean;
+}) {
   const dialogTitle = useId();
-  const [availability, setAvailability] = useState<'checking' | 'disabled' | 'enabled' | 'error'>('checking');
   const [state, setState] = useState<SyncState>();
   const previewRequest = useRef<AbortController>();
   const applying = useRef(false);
   const mounted = useRef(true);
-  const [statusAttempt, setStatusAttempt] = useState(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -70,14 +74,6 @@ export function ErpProductSync({ onSynced, companyId }: { onSynced: () => Promis
     };
   }, []);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    api.get<{ enabled: boolean }>('/api/quotes/erp-catalog/status', { signal: controller.signal, timeout: 15000 })
-      .then(({ data }) => { if (!controller.signal.aborted) setAvailability(data.enabled === true ? 'enabled' : 'disabled'); })
-      .catch(() => { if (!controller.signal.aborted) setAvailability('error'); });
-    return () => controller.abort();
-  }, [statusAttempt]);
-
   const close = () => {
     if (applying.current) return;
     previewRequest.current?.abort();
@@ -85,12 +81,15 @@ export function ErpProductSync({ onSynced, companyId }: { onSynced: () => Promis
   };
 
   const preview = useCallback(async () => {
-    if (applying.current || selectedCompany() !== companyId) return;
+    if (!companyId || applying.current || selectedCompany() !== companyId) return;
     previewRequest.current?.abort();
     const controller = new AbortController();
     previewRequest.current = controller;
     setState({ mode: 'loading' });
     try {
+      const { data: status } = await api.get<{ enabled: boolean }>('/api/quotes/erp-catalog/status', { signal: controller.signal, timeout: 15000 });
+      if (controller.signal.aborted || selectedCompany() !== companyId) return;
+      if (status.enabled === false) { setState({ mode: 'unlinked' }); return; }
       const { data } = await api.get<SyncPreview>(`${path}/preview`, { signal: controller.signal, timeout: 120000 });
       if (controller.signal.aborted || selectedCompany() !== companyId) return;
       if (!companyId || data.companyId?.toLowerCase() !== companyId.toLowerCase()) {
@@ -99,7 +98,7 @@ export function ErpProductSync({ onSynced, companyId }: { onSynced: () => Promis
       }
       setState({ mode: 'preview', data });
     } catch (error) {
-      if (!controller.signal.aborted) setState({ mode: 'error', message: syncError(error) });
+      if (!controller.signal.aborted && selectedCompany() === companyId) setState({ mode: 'error', message: syncError(error) });
     }
   }, [companyId]);
 
@@ -120,12 +119,6 @@ export function ErpProductSync({ onSynced, companyId }: { onSynced: () => Promis
     }
   };
 
-  if (availability === 'checking' || availability === 'disabled') return null;
-  if (availability === 'error') return <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => {
-    setAvailability('checking');
-    setStatusAttempt(value => value + 1);
-  }}>Reintentar</Button>}>No se pudo verificar la conexión con el ERP. El catálogo local sigue disponible.</Alert>;
-
   const isApplying = state?.mode === 'applying';
   const summary = state?.mode === 'preview' ? { total: state.data.total, alreadyLinked: state.data.linked,
     linked: state.data.toLink, created: state.data.toCreate, conflicts: state.data.conflicts, issues: state.data.issues } :
@@ -139,7 +132,7 @@ export function ErpProductSync({ onSynced, companyId }: { onSynced: () => Promis
           <Typography color="text.secondary" variant="body2">Trae los artículos de la empresa vinculada para cotizar. Se conservan las fichas, fotos y datos que ya están en el CRM.</Typography>
           <Typography color="text.secondary" variant="body2">Al cotizar se consulta en el ERP el precio sugerido y la existencia por bodega. El precio se puede ajustar en cada cotización.</Typography>
         </Box>
-        <Button variant="contained" startIcon={<SyncAlt />} sx={{ flexShrink: 0 }} onClick={() => void preview()}>
+        <Button variant="contained" startIcon={<SyncAlt />} sx={{ flexShrink: 0 }} disabled={!companyId} onClick={() => void preview()}>
           Sincronizar artículos del ERP
         </Button>
       </Stack>
@@ -151,6 +144,11 @@ export function ErpProductSync({ onSynced, companyId }: { onSynced: () => Promis
         <Stack spacing={2}>
           {state?.mode === 'loading' && <><Typography>Consultando el catálogo y comparando las fichas. Aún no se ha cambiado nada.</Typography>
             <LinearProgress aria-label="Consultando artículos del ERP" /></>}
+          {state?.mode === 'unlinked' && <Alert severity="info">
+            La empresa activa aún no está vinculada al ERP. {canConfigureErp
+              ? 'Selecciona su empresa en el ERP en Configuración para poder sincronizar.'
+              : 'Pide al administrador global que vincule esta empresa en Configuración.'} Tus fichas actuales no cambian.
+          </Alert>}
           {isApplying && <><Typography>Sincronizando los artículos de esta empresa. Espera a que termine para revisar el resultado.</Typography>
             <LinearProgress aria-label="Sincronizando artículos del ERP" /></>}
           {state?.mode === 'error' && <Alert severity="error">{state.message}</Alert>}
@@ -187,7 +185,8 @@ export function ErpProductSync({ onSynced, companyId }: { onSynced: () => Promis
         </Stack>
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap' }}>
-        <Button onClick={close} disabled={isApplying}>{state?.mode === 'result' ? 'Cerrar' : 'Cancelar'}</Button>
+        <Button onClick={close} disabled={isApplying}>{state?.mode === 'result' || state?.mode === 'unlinked' ? 'Cerrar' : 'Cancelar'}</Button>
+        {state?.mode === 'unlinked' && canConfigureErp && <Button component={Link} to="/configuracion?seccion=erp" variant="contained">Configurar conexión con el ERP</Button>}
         {state?.mode === 'error' && <Button variant="outlined" onClick={() => void preview()}>Consultar vista previa</Button>}
         {state?.mode === 'preview' && <Button variant="contained" disabled={state.data.toLink + state.data.toCreate <= 0}
           onClick={() => void apply()}>Aplicar sincronización</Button>}
