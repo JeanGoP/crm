@@ -1,9 +1,12 @@
+using System.Data;
+using CrmSaas.Application.Abstractions;
 using CrmSaas.Application.DTOs;
 using CrmSaas.Domain.Entities;
 using CrmSaas.Infrastructure.Persistence;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace CrmSaas.Api.Controllers;
@@ -11,7 +14,7 @@ namespace CrmSaas.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/quote-charge-concepts")]
-public sealed class QuoteChargeConceptsController(CrmDbContext db) : ControllerBase
+public sealed class QuoteChargeConceptsController(CrmDbContext db, ITenantContext tenant) : ControllerBase
 {
     private static readonly string[] CalculationGroups = ["Seguro", "Gasto"];
     private static readonly string[] DefaultSources = ["Manual", "SoatProducto", "MatriculaProducto", "ImpuestosProducto", "ValorFijo"];
@@ -81,24 +84,67 @@ public sealed class QuoteChargeConceptsController(CrmDbContext db) : ControllerB
 
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = "Administrador,Supervisor")]
-    public async Task<ActionResult<QuoteChargeConceptDto>> Delete(Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var entity = await db.ConceptosCotizacion.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
-            ?? throw new KeyNotFoundException("Concepto de cotizacion no encontrado.");
-        entity.Activo = false;
-        await db.SaveChangesAsync(cancellationToken);
-        return Ok(ToDto(entity));
+        const string usedMessage = "No se puede eliminar el concepto: está asociado a una cotización. Puedes inactivarlo desde Editar.";
+        try
+        {
+            return await db.Database.CreateExecutionStrategy().ExecuteAsync<IActionResult>(async () =>
+            {
+                db.ChangeTracker.Clear();
+                await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+                var entity = await db.ConceptosCotizacion.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                    ?? throw new KeyNotFoundException("Concepto de cotización no encontrado.");
+                if (await db.CotizacionItemConceptos.AnyAsync(x => x.ConceptoCotizacionId == id, cancellationToken))
+                    return Conflict(new { detail = usedMessage });
+
+                // Quotes before detail tracking kept only aggregate charges. Group/code can be edited, so we cannot infer usage from either.
+                var date = entity.FechaCreacion;
+                if (await db.CotizacionItems.AnyAsync(x => !x.CargosDetallados &&
+                        (x.Seguro != 0 || x.GastosAdministrativos != 0) && x.Cotizacion!.FechaCotizacion >= date, cancellationToken)
+                    || await db.Cotizaciones.AnyAsync(x => !x.Items.Any() &&
+                        (x.Seguro != 0 || x.GastosAdministrativos != 0) && x.FechaCotizacion >= date, cancellationToken))
+                    return Conflict(new { detail = "Hay cotizaciones anteriores con cargos sin desglose que podrían usar este concepto. Para conservar el historial, puedes inactivarlo desde Editar." });
+
+                if (tenant.EmpresaId is Guid companyId)
+                {
+                    var company = await db.Empresas.SingleAsync(x => x.Id == companyId, cancellationToken);
+                    // Removing the last remaining concept must not cause the starter set to be recreated on the next GET.
+                    company.ConceptosCotizacionInicializados = true;
+                }
+                db.ConceptosCotizacion.Remove(entity);
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return NoContent();
+            });
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 547 } sql &&
+            sql.Message.Contains("FK_CotizacionItemConceptos_ConceptosCotizacion_ConceptoCotizacionId", StringComparison.Ordinal))
+        {
+            return Conflict(new { detail = usedMessage });
+        }
     }
 
     private async Task EnsureDefaultsAsync(CancellationToken cancellationToken)
     {
-        if (await db.ConceptosCotizacion.AnyAsync(cancellationToken)) return;
+        if (tenant.EmpresaId is not Guid companyId ||
+            await db.Empresas.AnyAsync(x => x.Id == companyId && x.ConceptosCotizacionInicializados, cancellationToken)) return;
 
-        db.ConceptosCotizacion.AddRange(
-            Default("Seguro", "SEGURO", "Seguro", "SoatProducto", 1),
-            Default("Matricula", "MATRICULA", "Gasto", "MatriculaProducto", 2),
-            Default("Impuestos", "IMPUESTOS", "Gasto", "ImpuestosProducto", 3));
-        await db.SaveChangesAsync(cancellationToken);
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var company = await db.Empresas.SingleOrDefaultAsync(x => x.Id == companyId, cancellationToken);
+            if (company is null || company.ConceptosCotizacionInicializados) return;
+            if (!await db.ConceptosCotizacion.AnyAsync(cancellationToken))
+                db.ConceptosCotizacion.AddRange(
+                    Default("Seguro", "SEGURO", "Seguro", "SoatProducto", 1),
+                    Default("Matricula", "MATRICULA", "Gasto", "MatriculaProducto", 2),
+                    Default("Impuestos", "IMPUESTOS", "Gasto", "ImpuestosProducto", 3));
+            company.ConceptosCotizacionInicializados = true;
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
 
     private async Task<int> NextOrderAsync(CancellationToken cancellationToken)

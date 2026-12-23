@@ -1652,6 +1652,7 @@ function NewQuotePage() {
             .map((payment) => ({ dueDate: payment.dueDate, amount: Number(payment.amount) })),
           insurance: payload.isCash ? 0 : chargeTotals.insurance,
           administrativeFees: payload.isCash ? 0 : chargeTotals.administrativeFees,
+          charges: payload.isCash ? [] : chargeTotals.charges,
           terms: payload.isCash ? null : item.terms,
           termMonths: payload.isCash ? 0 : item.terms[0],
           monthlyInterestRate: payload.isCash ? 0 : Number(item.monthlyInterestRate),
@@ -3732,6 +3733,14 @@ function LoginAccessReportPage() {
   </Stack>;
 }
 
+const deletableSalesSettings = {
+  salesPoints: { path: '/api/sales-points', label: 'sede o punto de venta' },
+  categories: { path: '/api/product-categories', label: 'categoría de productos' },
+  concepts: { path: '/api/quote-charge-concepts', label: 'concepto de cotización' },
+  promotions: { path: '/api/promotions', label: 'promoción' },
+} as const;
+type DeletableSalesSetting = keyof typeof deletableSalesSettings;
+
 function SettingsPage() {
   type SettingsSection = 'general' | 'companies' | 'users' | 'erp' | 'salesPoints' | 'categories' | 'concepts' | 'promotions' | 'finance';
   const user = useAuthStore((s) => s.user);
@@ -3758,6 +3767,7 @@ function SettingsPage() {
   const [salesPointForm, setSalesPointForm] = useRecordForm<SalesPoint>('sede', salesPoints);
   const [promotionForm, setPromotionForm] = useRecordForm<Promotion>('promocion', promotions);
   const [notice, setNotice] = useState<Notice>();
+  const [pendingDeletion, setPendingDeletion] = useState<{ kind: DeletableSalesSetting; id: string; name: string; companyId?: string }>();
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(openErpSection ? 'erp' : 'general');
   const [expandedSettingsGroup, setExpandedSettingsGroup] = useState('empresa');
   const [userSearch, setUserSearch] = useState('');
@@ -3968,6 +3978,32 @@ function SettingsPage() {
     setNotice({ type: 'success', text: promotionForm.item ? 'Promocion actualizada.' : 'Promocion creada.' });
   };
 
+  const deleteSalesSetting = async () => {
+    if (!pendingDeletion) return;
+    const { kind, id, name, companyId } = pendingDeletion;
+    const getCompanyId = () => {
+      const activeSession = useAuthStore.getState();
+      return activeSession.user?.email?.toLowerCase() === 'admin@demo.com'
+        ? activeSession.activeCompanyId ?? activeSession.user.companyId : activeSession.user?.companyId;
+    };
+    if (!companyId || companyId !== getCompanyId()) throw new Error('La empresa activa cambió. Cierra este diálogo y revisa el registro antes de eliminar.');
+
+    await api.delete(`${deletableSalesSettings[kind].path}/${encodeURIComponent(id)}`);
+    setPendingDeletion(undefined);
+    if (companyId !== getCompanyId()) return;
+    switch (kind) {
+      case 'salesPoints': setSalesPoints((rows) => rows?.filter((row) => row.id !== id)); break;
+      case 'categories': setProductCategories((rows) => rows?.filter((row) => row.id !== id)); break;
+      case 'concepts': setQuoteChargeConcepts((rows) => rows?.filter((row) => row.id !== id)); break;
+      case 'promotions': setPromotions((rows) => rows?.filter((row) => row.id !== id)); break;
+    }
+    setNotice({ type: 'success', text: `Se eliminó «${name}».` });
+  };
+
+  const salesSettingActions = (kind: DeletableSalesSetting, item: { id: string; name: string }, edit: () => void) =>
+    canManage ? <Actions onEdit={edit} deleteLabel={`Eliminar ${item.name}`}
+      onDelete={() => setPendingDeletion({ kind, id: item.id, name: item.name, companyId: currentCompanyId })} /> : null;
+
   const activeCompanies = companies.filter((x) => x.active);
   const userDialogCompanies = activeCompanies;
   const settingsGroups: { id: string; title: string; items: { id: SettingsSection; label: string }[] }[] = [
@@ -4152,7 +4188,7 @@ function SettingsPage() {
             concept.calculationGroup,
             quoteChargeDefaultSourceLabel(concept.defaultValueSource, concept.defaultAmount),
             <StatusChip label={concept.active ? 'Activo' : 'Inactivo'} tone={concept.active ? 'success' : 'default'} />,
-            <Actions onEdit={canManage ? () => setQuoteChargeConceptForm({ open: true, item: concept }) : undefined} />
+            salesSettingActions('concepts', concept, () => setQuoteChargeConceptForm({ open: true, item: concept }))
           ])}
         />
       </Stack>
@@ -4185,7 +4221,7 @@ function SettingsPage() {
             </Box>,
             `SOAT ${point.soatDays}d · Matricula ${point.registrationDays}d`,
             <StatusChip label={point.active ? 'Activa' : 'Inactiva'} tone={point.active ? 'success' : 'default'} />,
-            <Actions onEdit={canManage ? () => setSalesPointForm({ open: true, item: point }) : undefined} />
+            salesSettingActions('salesPoints', point, () => setSalesPointForm({ open: true, item: point }))
           ])}
         />
       </Stack>
@@ -4208,7 +4244,7 @@ function SettingsPage() {
             category.quoteAsBundle ? <StatusChip label="Financiación conjunta" tone="warning" /> : <StatusChip label="Individual" tone="default" />,
             category.description || '-',
             <StatusChip label={category.active ? 'Activa' : 'Inactiva'} tone={category.active ? 'success' : 'default'} />,
-            <Actions onEdit={canManage ? () => setProductCategoryForm({ open: true, item: category }) : undefined} />
+            salesSettingActions('categories', category, () => setProductCategoryForm({ open: true, item: category }))
           ])}
         />
       </Stack>
@@ -4233,7 +4269,7 @@ function SettingsPage() {
             [promotion.productName, promotion.brand, promotion.color, promotion.salesPointNames?.join(', ')].filter(Boolean).join(' / ') || 'General / todas las sedes',
             `${new Date(promotion.validFrom).toLocaleDateString()} - ${new Date(promotion.validUntil).toLocaleDateString()}`,
             <StatusChip label={promotion.active ? 'Activa' : 'Inactiva'} tone={promotion.active ? 'success' : 'default'} />,
-            <Actions onEdit={canManage ? () => setPromotionForm({ open: true, item: promotion }) : undefined} />
+            salesSettingActions('promotions', promotion, () => setPromotionForm({ open: true, item: promotion }))
           ])}
         />
       </Stack>
@@ -4299,6 +4335,10 @@ function SettingsPage() {
     </Stack></CardContent></Card>}
       </Stack>
     </Box>
+    {pendingDeletion && <ConfirmDialog open
+      title={`Eliminar ${deletableSalesSettings[pendingDeletion.kind].label}`}
+      text={`«${pendingDeletion.name}» se eliminará de forma definitiva solo si no tiene movimientos ni registros asociados.`}
+      onClose={() => setPendingDeletion(undefined)} onConfirm={deleteSalesSetting} />}
     <Notice notice={notice} onClose={() => setNotice(undefined)} />
   </Stack>;
 }
@@ -5461,7 +5501,7 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
             const warehouses = item.erpProduct?.erpWarehouses?.filter(warehouse => warehouse.available > 0) ?? [];
             const chargeValues = quoteChargeValues(item, activeChargeConcepts, selectedProduct);
             const chargeTotals = quoteChargeTotals({ ...item, chargeValues }, activeChargeConcepts, selectedProduct);
-            const simulationItem = { ...item, chargeValues, insurance: chargeTotals.insurance, administrativeFees: chargeTotals.administrativeFees };
+            const simulationItem = { ...item, chargeValues, ...chargeTotals };
             return <Paper key={articleKeys[index]} variant="outlined" sx={{ p: { xs: 1.5, sm: 2.5 }, bgcolor: uiSurface }}>
               <Stack spacing={1.5}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
@@ -5625,12 +5665,12 @@ function QuoteEditor({ products, productCategories, quoteChargeConcepts, salesPo
   </QuoteDraftPage>;
 }
 
-type QuotePreviewItem = typeof emptyQuoteItem & { product?: Product };
+type QuotePreviewItem = typeof emptyQuoteItem & { product?: Product; charges?: { conceptId: string; amount: number }[] };
 type QuotePreviewState = { request: string; attempt: number } & (
   { status: 'loading' } | { status: 'ready'; result: QuoteSimulationResult } | { status: 'error'; message: string }
 );
 
-function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPointRateId, compact = false, isCash = false, bundleItems }: { bundleItems?: QuotePreviewItem[]; isCash?: boolean; value: typeof emptyQuoteItem; selectedProduct?: Product; salesPointId?: string; salesPointRateId?: string; compact?: boolean }) {
+function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPointRateId, compact = false, isCash = false, bundleItems }: { bundleItems?: QuotePreviewItem[]; isCash?: boolean; value: QuotePreviewItem; selectedProduct?: Product; salesPointId?: string; salesPointRateId?: string; compact?: boolean }) {
   const [state, setState] = useState<QuotePreviewState>();
   const [attempt, setAttempt] = useState(0);
   const items = bundleItems ?? [{ ...value, product: selectedProduct }];
@@ -5651,8 +5691,9 @@ function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPoi
   const request = waitingFor ? '' : JSON.stringify({
     isCash,
     terms: isCash ? null : value.terms,
-    items: bundleItems?.map(({ productId, product, productPrice, insurance, administrativeFees }) => ({
+    items: bundleItems?.map(({ productId, product, productPrice, insurance, administrativeFees, charges }) => ({
       ...quoteProductRequest(productId, product?.erpArticleId), productPrice, insurance, administrativeFees,
+      charges: isCash ? [] : charges,
       useManualPrice: Boolean(product?.erpArticleId && productPrice !== product.price)
     })) ?? null,
     ...quoteProductRequest(selectedProduct?.id, selectedProduct?.erpArticleId),
@@ -5661,6 +5702,7 @@ function QuoteSimulationPreview({ value, selectedProduct, salesPointId, salesPoi
     downPayment: isCash ? 0 : quotePayments(value.downPayment, value.extraPayment).downPayment,
     insurance: isCash ? 0 : Number(value.insurance),
     administrativeFees: isCash ? 0 : Number(value.administrativeFees),
+    charges: isCash ? [] : value.charges,
     termMonths: isCash ? 0 : Number(value.termMonths),
     monthlyInterestRate: isCash ? 0 : Number(value.monthlyInterestRate),
     salesPointId,
@@ -6822,7 +6864,7 @@ function AiAnalysisDialog({ analysis, phone, onClose }: { analysis?: CustomerAiA
   </Dialog>;
 }
 
-function Actions({ onView, onEdit, onDelete, onConvert, onDownload, onActivity, onWhatsapp, onAi, onStart, onComplete, onReschedule, onCancel, compact }: { onView?: () => void; onEdit?: () => void; onDelete?: () => void; onConvert?: () => void; onDownload?: () => void; onActivity?: () => void; onWhatsapp?: () => void; onAi?: () => void; onStart?: () => void; onComplete?: () => void; onReschedule?: () => void; onCancel?: () => void; compact?: boolean }) {
+function Actions({ onView, onEdit, onDelete, deleteLabel = 'Eliminar', onConvert, onDownload, onActivity, onWhatsapp, onAi, onStart, onComplete, onReschedule, onCancel, compact }: { onView?: () => void; onEdit?: () => void; onDelete?: () => void; deleteLabel?: string; onConvert?: () => void; onDownload?: () => void; onActivity?: () => void; onWhatsapp?: () => void; onAi?: () => void; onStart?: () => void; onComplete?: () => void; onReschedule?: () => void; onCancel?: () => void; compact?: boolean }) {
   const actionSx = {
     width: compact ? 28 : 30,
     height: compact ? 28 : 30,
@@ -6843,7 +6885,7 @@ function Actions({ onView, onEdit, onDelete, onConvert, onDownload, onActivity, 
     {onEdit && <Tooltip title="Editar"><IconButton size="small" onClick={onEdit} sx={actionSx}><Edit fontSize="small" /></IconButton></Tooltip>}
     {onConvert && <Tooltip title="Convertir a cliente"><IconButton size="small" onClick={onConvert} sx={actionSx}><SyncAlt fontSize="small" /></IconButton></Tooltip>}
     {onDownload && <Tooltip title="Descargar PDF"><IconButton size="small" onClick={onDownload} sx={actionSx}><Download fontSize="small" /></IconButton></Tooltip>}
-    {onDelete && <Tooltip title="Eliminar"><IconButton size="small" color="error" onClick={onDelete} sx={{ ...actionSx, '&:hover': { bgcolor: '#fef2f2', borderColor: '#fecaca' } }}><Delete fontSize="small" /></IconButton></Tooltip>}
+    {onDelete && <Tooltip title={deleteLabel}><IconButton size="small" color="error" aria-label={deleteLabel} onClick={onDelete} sx={{ ...actionSx, '&:hover': { bgcolor: '#fef2f2', borderColor: '#fecaca' } }}><Delete fontSize="small" /></IconButton></Tooltip>}
   </Stack>;
 }
 
@@ -7276,12 +7318,7 @@ function productSearchText(product: Product) {
   ].filter(Boolean).join(' '));
 }
 function normalizedQuoteChargeConcepts(concepts: QuoteChargeConcept[]) {
-  const active = concepts.filter((concept) => concept.active).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-  return active.length ? active : [
-    { id: 'SEGURO', name: 'Seguro', code: 'SEGURO', calculationGroup: 'Seguro', defaultValueSource: 'SoatProducto', defaultAmount: 0, order: 1, active: true },
-    { id: 'MATRICULA', name: 'Matricula', code: 'MATRICULA', calculationGroup: 'Gasto', defaultValueSource: 'MatriculaProducto', defaultAmount: 0, order: 2, active: true },
-    { id: 'IMPUESTOS', name: 'Impuestos', code: 'IMPUESTOS', calculationGroup: 'Gasto', defaultValueSource: 'ImpuestosProducto', defaultAmount: 0, order: 3, active: true }
-  ];
+  return concepts.filter((concept) => concept.active).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 }
 function quoteChargeDefaultValue(concept: QuoteChargeConcept, product?: Product) {
   if (concept.defaultValueSource === 'SoatProducto') return Number(product?.soat ?? 0);
@@ -7303,13 +7340,14 @@ function quoteChargeTotals(item: typeof emptyQuoteItem, concepts: QuoteChargeCon
   const values = quoteChargeValues(item, concepts, product);
   return concepts.reduce((totals, concept) => {
     const value = Math.max(Number(values[concept.id]) || 0, 0);
+    if (value > 0) totals.charges.push({ conceptId: concept.id, amount: value });
     if (concept.calculationGroup === 'Seguro') {
       totals.insurance += value;
     } else {
       totals.administrativeFees += value;
     }
     return totals;
-  }, { insurance: 0, administrativeFees: 0 });
+  }, { insurance: 0, administrativeFees: 0, charges: [] as { conceptId: string; amount: number }[] });
 }
 function quoteChargeDefaultSourceLabel(source: string, fixedAmount: number) {
   if (source === 'SoatProducto') return 'SOAT del producto';

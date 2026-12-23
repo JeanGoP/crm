@@ -38,6 +38,7 @@ public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options, ITenant
     public DbSet<Cotizacion> Cotizaciones => Set<Cotizacion>();
     public DbSet<QuoteWhatsAppMessage> QuoteWhatsAppMessages => Set<QuoteWhatsAppMessage>();
     public DbSet<CotizacionItem> CotizacionItems => Set<CotizacionItem>();
+    public DbSet<CotizacionItemConcepto> CotizacionItemConceptos => Set<CotizacionItemConcepto>();
     public DbSet<SolicitudCredito> SolicitudesCredito => Set<SolicitudCredito>();
     public DbSet<ErpCreditExport> ErpCreditExports => Set<ErpCreditExport>();
     public DbSet<DevolucionSolicitudCredito> DevolucionesSolicitudCredito => Set<DevolucionSolicitudCredito>();
@@ -99,6 +100,7 @@ public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options, ITenant
             entity.HasOne<Cotizacion>().WithMany().HasForeignKey(x => x.QuoteId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<CotizacionItem>().ToTable("CotizacionItems");
+        modelBuilder.Entity<CotizacionItemConcepto>().ToTable("CotizacionItemConceptos");
         modelBuilder.Entity<SolicitudCredito>().ToTable("SolicitudesCredito");
         modelBuilder.Entity<ErpCreditExport>().ToTable("ErpCreditExports");
         modelBuilder.Entity<ErpCreditExport>().Property(x => x.Estado).HasMaxLength(20);
@@ -302,6 +304,13 @@ public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options, ITenant
         modelBuilder.Entity<CotizacionItem>().HasOne(x => x.Cotizacion).WithMany(x => x.Items).HasForeignKey(x => x.CotizacionId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<CotizacionItem>().HasOne(x => x.Producto).WithMany().HasForeignKey(x => x.ProductoId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<CotizacionItem>().HasOne(x => x.Promocion).WithMany().HasForeignKey(x => x.PromocionId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<CotizacionItemConcepto>().HasIndex(x => new { x.EmpresaId, x.ConceptoCotizacionId });
+        modelBuilder.Entity<CotizacionItemConcepto>().HasIndex(x => new { x.CotizacionItemId, x.ConceptoCotizacionId }).IsUnique();
+        modelBuilder.Entity<CotizacionItemConcepto>().Property(x => x.Valor).HasPrecision(18, 2);
+        modelBuilder.Entity<CotizacionItemConcepto>().HasOne(x => x.CotizacionItem).WithMany(x => x.Conceptos)
+            .HasForeignKey(x => x.CotizacionItemId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<CotizacionItemConcepto>().HasOne(x => x.ConceptoCotizacion).WithMany()
+            .HasForeignKey(x => x.ConceptoCotizacionId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<SolicitudCredito>().Property(x => x.IngresosMensuales).HasPrecision(18, 2);
         modelBuilder.Entity<SolicitudCredito>().Property(x => x.CuotaInicial).HasPrecision(18, 2);
         modelBuilder.Entity<SolicitudCredito>().Property(x => x.ValorMoto).HasPrecision(18, 2);
@@ -395,6 +404,7 @@ public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options, ITenant
         modelBuilder.Entity<Cotizacion>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
         modelBuilder.Entity<QuoteWhatsAppMessage>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
         modelBuilder.Entity<CotizacionItem>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
+        modelBuilder.Entity<CotizacionItemConcepto>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
         modelBuilder.Entity<SolicitudCredito>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
         modelBuilder.Entity<ErpCreditExport>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);
         modelBuilder.Entity<DevolucionSolicitudCredito>().HasQueryFilter(x => tenantContext.EmpresaId.HasValue && x.EmpresaId == tenantContext.EmpresaId.Value);

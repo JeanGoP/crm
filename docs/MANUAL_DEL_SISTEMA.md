@@ -691,6 +691,12 @@ Configuracion permite administrar datos generales del sistema. Esta opcion norma
 - **Conceptos de cotizacion:** definir los campos de cargos que aparecen al crear una cotizacion.
 - **Promociones / planes tacticos:** configurar descuentos automaticos por producto, marca, color, sede y vigencia.
 
+### Eliminar una configuración de ventas
+
+En **Ventas y cotizaciones**, use la papelera para eliminar una sede, categoría, concepto de cotización o promoción. La papelera permanece visible para quienes pueden editar.
+
+Al confirmar, el CRM verifica los registros asociados. Si hay movimiento o alguna dependencia, informa el motivo y conserva el registro. Puede dejarlo **inactivo** si ya no lo usa. Para conceptos de cotización históricos cuyo cargo se guardó sin separación por concepto, el sistema impide eliminar cuando no puede descartar su uso.
+
 ### Empresas
 
 1. Entre a **Configuracion**.

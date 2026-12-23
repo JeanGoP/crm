@@ -347,6 +347,8 @@ Console.WriteLine("OK: multiplazos, deduplicacion, limites, persistencia de cuot
 QuotePdfLayoutChecks.Run(optionsQuote, args);
 await QuoteWhatsAppChecks.Run(optionsQuote, cashDto);
 await ErpQuoteCatalogChecks.Run();
+await SettingsDeletionChecks.Run();
+await QuoteChargeDeletionChecks.Run();
 CompanyLogoChecks.Run(optionsQuote, args);
 CreditPhoneChecks.Run();
 CreditFormDetailsChecks.Run();

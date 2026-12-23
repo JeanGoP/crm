@@ -13,5 +13,6 @@ public sealed class Empresa : AuditableTenantEntity
     public long? ErpEmpresaId { get; set; }
     public string? ErpEmpresaNit { get; set; }
     public string? ErpEmpresaNombre { get; set; }
+    public bool ConceptosCotizacionInicializados { get; set; }
     public bool Activa { get; set; } = true;
 }

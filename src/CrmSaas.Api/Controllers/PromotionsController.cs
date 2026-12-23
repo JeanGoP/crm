@@ -1,4 +1,5 @@
 using CrmSaas.Application.DTOs;
+using CrmSaas.Api.Services;
 using CrmSaas.Domain.Entities;
 using CrmSaas.Infrastructure.Persistence;
 using FluentValidation;
@@ -85,6 +86,16 @@ public sealed class PromotionsController(CrmDbContext db) : ControllerBase
             return Ok(updated);
         });
     }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = "Administrador,Supervisor")]
+    public Task<IActionResult> Delete(Guid id, CancellationToken ct) =>
+        SettingsRecordDeletion.DeleteAsync(db, db.Promociones, id, "la promoción", async (promotion, token) =>
+            await db.Cotizaciones.AnyAsync(quote => quote.PromocionId == id ||
+                (quote.PromocionId == null && quote.DescuentoPromocion > 0 && quote.NombrePromocion == promotion.Nombre), token)
+                || await db.CotizacionItems.AnyAsync(item => item.PromocionId == id ||
+                    (item.PromocionId == null && item.DescuentoPromocion > 0 && item.NombrePromocion == promotion.Nombre), token)
+                ? "ya fue aplicada en una cotización" : null, ct);
 
     private async Task ValidateScopeAsync(UpsertPromotionDto dto, CancellationToken cancellationToken)
     {

@@ -242,9 +242,11 @@ public sealed record QuoteSimulationDto(
     IReadOnlyCollection<QuoteSimulationItemDto>? Items = null,
     IReadOnlyCollection<int>? Terms = null,
     string? ErpArticleId = null,
-    bool UseManualPrice = false);
+    bool UseManualPrice = false,
+    IReadOnlyCollection<QuoteItemChargeDto>? Charges = null);
 public sealed record QuoteSimulationItemDto(Guid ProductId, decimal ProductPrice, decimal Insurance, decimal AdministrativeFees,
-    string? ErpArticleId = null, bool UseManualPrice = false);
+    string? ErpArticleId = null, bool UseManualPrice = false, IReadOnlyCollection<QuoteItemChargeDto>? Charges = null);
+public sealed record QuoteItemChargeDto(Guid ConceptId, decimal Amount);
 public sealed record QuoteBundlePaymentDto(decimal DownPayment, decimal InitialPaymentPaidToday,
     IReadOnlyCollection<QuoteInitialPaymentDto>? InitialPaymentSchedule, int TermMonths, decimal MonthlyInterestRate,
     IReadOnlyCollection<int>? Terms = null);
@@ -331,7 +333,8 @@ public sealed record CreateQuoteItemDto(
     string? InventoryChassisNumber = null,
     IReadOnlyCollection<int>? Terms = null,
     string? ErpArticleId = null,
-    bool UseManualPrice = false);
+    bool UseManualPrice = false,
+    IReadOnlyCollection<QuoteItemChargeDto>? Charges = null);
 
 public sealed record QuoteDto(
     Guid Id,

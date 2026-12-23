@@ -363,6 +363,8 @@ public sealed class CotizacionItem : AuditableTenantEntity
     public DateTime? FechaInicioCreditoEstimada { get; set; }
     public decimal Seguro { get; set; }
     public decimal GastosAdministrativos { get; set; }
+    public bool CargosDetallados { get; set; }
+    public ICollection<CotizacionItemConcepto> Conceptos { get; set; } = [];
     public int PlazoMeses { get; set; } = 24;
     public decimal TasaInteresMensual { get; set; }
     public decimal ValorFinanciado { get; set; }
@@ -376,6 +378,15 @@ public sealed class CotizacionItem : AuditableTenantEntity
     public string? NumeroSerieInventario { get; set; }
     public string? NumeroMotorInventario { get; set; }
     public string? NumeroChasisInventario { get; set; }
+}
+
+public sealed class CotizacionItemConcepto : AuditableTenantEntity
+{
+    public Guid CotizacionItemId { get; set; }
+    public CotizacionItem? CotizacionItem { get; set; }
+    public Guid ConceptoCotizacionId { get; set; }
+    public ConceptoCotizacion? ConceptoCotizacion { get; set; }
+    public decimal Valor { get; set; }
 }
 
 public sealed class SolicitudCredito : AuditableTenantEntity

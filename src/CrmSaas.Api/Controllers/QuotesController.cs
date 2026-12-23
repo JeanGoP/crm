@@ -8,6 +8,7 @@ using CrmSaas.Infrastructure.Persistence;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Text.Json;
@@ -281,6 +282,8 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
         if (quoteAsBundle) requestedItems = requestedItems.Select(item => NormalizeBundleItem(item, globalSource)).ToList();
         var now = ColombiaTime.Now;
         var promotions = await GetActivePromotionsAsync(now, cancellationToken);
+        var chargeConcepts = dto.IsCash ? new Dictionary<Guid, string>()
+            : await QuoteChargeGroupsAsync(requestedItems.Select(item => item.Charges), cancellationToken);
 
         var calculatedItems = requestedItems.Select((item, index) =>
         {
@@ -296,8 +299,7 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
             if (!dto.IsCash) ValidateQuoteTerm(item.TermMonths, product.Categoria);
             var configuredProductPrice = ResolveProductPrice(product, salesPoint);
             var productPrice = item.ProductPrice > 0 ? item.ProductPrice : configuredProductPrice;
-            var insurance = dto.IsCash ? 0 : item.Insurance > 0 ? item.Insurance : product.Soat;
-            var administrativeFees = dto.IsCash ? 0 : item.AdministrativeFees > 0 ? item.AdministrativeFees : product.Matricula + product.Impuestos;
+            var (insurance, administrativeFees) = QuoteCharges(product, dto.IsCash, item.Insurance, item.AdministrativeFees, item.Charges, chargeConcepts);
             var promotion = ResolvePromotion(product, salesPoint, promotions, productPrice);
             var simulation = dto.IsCash ? CashSimulation(promotion.DiscountedProductPrice) : CalculateSimulation(promotion.DiscountedProductPrice, item.DownPayment, insurance, administrativeFees, item.TermMonths, item.MonthlyInterestRate, financialSettings, salesPoint, salesPointRate);
             var initialPlan = NormalizeInitialPaymentPlan(item, now);
@@ -461,6 +463,12 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
                 FechaInicioCreditoEstimada = dto.IsCash ? null : item.InitialPlan.CreditStartDate,
                 Seguro = item.Simulation.Insurance,
                 GastosAdministrativos = item.Simulation.AdministrativeFees,
+                CargosDetallados = dto.IsCash || item.Source.Charges is not null,
+                Conceptos = dto.IsCash ? [] : (item.Source.Charges ?? []).Select(charge => new CotizacionItemConcepto
+                {
+                    ConceptoCotizacionId = charge.ConceptId,
+                    Valor = charge.Amount
+                }).ToArray(),
                 PlazoMeses = item.Simulation.TermMonths,
                 TasaInteresMensual = item.Simulation.MonthlyInterestRate,
                 ValorFinanciado = item.Simulation.FinancedAmount,
@@ -514,7 +522,12 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
         var whatsAppStatus = dto.SendByWhatsApp
             ? whatsApp.Queue(tenantContext.EmpresaId, ToDto(quote), dto.PhoneCountryCode, dto.PhoneNumber, dto.IsCash)
             : null;
-        await db.SaveChangesAsync(cancellationToken);
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 547 } sql
+            && sql.Message.Contains("FK_CotizacionItemConceptos_ConceptosCotizacion_ConceptoCotizacionId", StringComparison.Ordinal))
+        {
+            return Conflict(new { detail = "Un concepto de cotización se eliminó mientras preparabas esta cotización. Actualiza la página antes de volver a cotizar." });
+        }
 
         return Ok(ToDto(quote) with { WhatsAppStatus = whatsAppStatus });
     }
@@ -530,7 +543,7 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
         if (dto.AdministrativeFees < 0) throw new ValidationException("Los gastos administrativos no pueden ser negativos.");
         if (!dto.IsCash && dto.Terms is null && dto.TermMonths <= 0) throw new ValidationException("El plazo debe ser mayor a cero.");
 
-        var sources = dto.Items?.ToList() ?? [new QuoteSimulationItemDto(dto.ProductId, dto.ProductPrice, dto.Insurance, dto.AdministrativeFees, dto.ErpArticleId, dto.UseManualPrice)];
+        var sources = dto.Items?.ToList() ?? [new QuoteSimulationItemDto(dto.ProductId, dto.ProductPrice, dto.Insurance, dto.AdministrativeFees, dto.ErpArticleId, dto.UseManualPrice, dto.Charges)];
         if (sources.Count == 0 || sources.Count > 4) throw new ValidationException("Seleccione entre uno y cuatro articulos.");
         var erpCompany = await erpCatalog.CompanyAsync(cancellationToken);
         var erpProducts = await erpCatalog.ResolveAsync(erpCompany, sources.Select(x => (x.ErpArticleId, x.ProductId)).ToArray(), cancellationToken);
@@ -562,13 +575,14 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
         var salesPoint = await GetCurrentSalesPointAsync(dto.SalesPointId, true, cancellationToken);
         var salesPointRate = dto.IsCash ? null : await ResolveSalesPointRateAsync(salesPoint, dto.SalesPointRateId, cancellationToken);
         var promotions = await GetActivePromotionsAsync(ColombiaTime.Now, cancellationToken);
+        var chargeConcepts = dto.IsCash ? new Dictionary<Guid, string>()
+            : await QuoteChargeGroupsAsync(sources.Select(item => item.Charges), cancellationToken);
         var values = sources.Select(item => {
             var product = products[item.ProductId];
             var price = item.ProductPrice > 0 ? item.ProductPrice : ResolveProductPrice(product, salesPoint);
             if (!dto.IsCash && (item.Insurance < 0 || item.AdministrativeFees < 0)) throw new ValidationException("Los cargos no pueden ser negativos.");
-            return new { Promotion = ResolvePromotion(product, salesPoint, promotions, price),
-                Insurance = dto.IsCash ? 0 : item.Insurance > 0 ? item.Insurance : product.Soat,
-                Fees = dto.IsCash ? 0 : item.AdministrativeFees > 0 ? item.AdministrativeFees : product.Matricula + product.Impuestos };
+            var (insurance, fees) = QuoteCharges(product, dto.IsCash, item.Insurance, item.AdministrativeFees, item.Charges, chargeConcepts);
+            return new { Promotion = ResolvePromotion(product, salesPoint, promotions, price), Insurance = insurance, Fees = fees };
         }).ToList();
         var discountedPrice = values.Sum(x => x.Promotion.DiscountedProductPrice);
         var discount = values.Sum(x => x.Promotion.DiscountAmount);
@@ -858,7 +872,43 @@ public sealed class QuotesController(CrmDbContext db, ITenantContext tenantConte
 
     private static CreateQuoteItemDto NormalizeCashItem(CreateQuoteItemDto item) =>
         item with { DownPayment = 0, InitialPaymentPaidToday = 0, InitialPaymentSchedule = [],
-            Insurance = 0, AdministrativeFees = 0, TermMonths = 0, MonthlyInterestRate = 0, Terms = null };
+            Insurance = 0, AdministrativeFees = 0, TermMonths = 0, MonthlyInterestRate = 0, Terms = null, Charges = null };
+
+    private async Task<Dictionary<Guid, string>> QuoteChargeGroupsAsync(
+        IEnumerable<IReadOnlyCollection<QuoteItemChargeDto>?> details, CancellationToken cancellationToken)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var charges in details)
+        {
+            if (charges is null) continue;
+            if (charges.Count > 100 || charges.Select(x => x.ConceptId).Distinct().Count() != charges.Count
+                || charges.Any(x => x.ConceptId == Guid.Empty || x.Amount <= 0m || x.Amount > 999_999_999_999.99m || decimal.Round(x.Amount, 2) != x.Amount))
+                throw new ValidationException("Revisa los conceptos y valores de los cargos: no se aceptan conceptos repetidos ni valores inválidos.");
+            foreach (var charge in charges) ids.Add(charge.ConceptId);
+        }
+        if (ids.Count == 0) return [];
+        var groups = await db.ConceptosCotizacion
+            .Where(x => x.Activo && ids.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.GrupoCalculo, cancellationToken);
+        if (groups.Count != ids.Count)
+            throw new ValidationException("Un concepto de cotización ya no está disponible. Actualiza la página y vuelve a intentarlo.");
+        return groups;
+    }
+
+    private static (decimal Insurance, decimal Fees) QuoteCharges(Producto product, bool isCash,
+        decimal insurance, decimal fees, IReadOnlyCollection<QuoteItemChargeDto>? details, IReadOnlyDictionary<Guid, string> groups)
+    {
+        if (isCash) return (0m, 0m);
+        // Clients that predate the breakdown can still quote, but the historical detail is marked unknown.
+        if (details is null) return (insurance > 0 ? insurance : product.Soat, fees > 0 ? fees : product.Matricula + product.Impuestos);
+        decimal recordedInsurance = 0, recordedFees = 0;
+        foreach (var charge in details)
+        {
+            if (groups[charge.ConceptId] == "Seguro") recordedInsurance += charge.Amount;
+            else recordedFees += charge.Amount;
+        }
+        return (recordedInsurance, recordedFees);
+    }
 
     private static CreateQuoteItemDto NormalizeBundleItem(CreateQuoteItemDto item, CreateQuoteItemDto payment) =>
         item with { DownPayment = 0, InitialPaymentPaidToday = 0, InitialPaymentSchedule = [],

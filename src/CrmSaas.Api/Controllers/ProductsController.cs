@@ -90,7 +90,10 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
 
     [HttpPost]
     [Authorize(Roles = "Administrador,Supervisor")]
-    public async Task<ActionResult<ProductDto>> Create(UpsertProductDto dto, CancellationToken cancellationToken)
+    public Task<ActionResult<ProductDto>> Create(UpsertProductDto dto, CancellationToken cancellationToken) =>
+        SaveProductAsync(token => CreateProductAsync(dto, token), cancellationToken);
+
+    private async Task<ActionResult<ProductDto>> CreateProductAsync(UpsertProductDto dto, CancellationToken cancellationToken)
     {
         Validate(dto);
         var category = await ResolveCategoryAsync(dto.Category, cancellationToken);
@@ -124,7 +127,10 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "Administrador,Supervisor")]
-    public async Task<ActionResult<ProductDto>> Update(Guid id, UpsertProductDto dto, CancellationToken cancellationToken)
+    public Task<ActionResult<ProductDto>> Update(Guid id, UpsertProductDto dto, CancellationToken cancellationToken) =>
+        SaveProductAsync(token => UpdateProductAsync(id, dto, token), cancellationToken);
+
+    private async Task<ActionResult<ProductDto>> UpdateProductAsync(Guid id, UpsertProductDto dto, CancellationToken cancellationToken)
     {
         var product = await db.Productos
             .Include(x => x.Fotos)
@@ -161,6 +167,17 @@ public sealed class ProductsController(CrmDbContext db, IConfiguration configura
         await db.SaveChangesAsync(cancellationToken);
         return Ok(ToDto(product));
     }
+
+    // Products store the category name, not a foreign key. Keep validation and persistence in the same transaction.
+    private Task<ActionResult<ProductDto>> SaveProductAsync(Func<CancellationToken, Task<ActionResult<ProductDto>>> save, CancellationToken ct) =>
+        db.Database.CreateExecutionStrategy().ExecuteAsync(async token =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
+            var result = await save(token);
+            await transaction.CommitAsync(token);
+            return result;
+        }, ct);
 
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = "Administrador,Supervisor")]

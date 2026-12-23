@@ -1,4 +1,6 @@
+using System.Data;
 using CrmSaas.Application.DTOs;
+using CrmSaas.Api.Services;
 using CrmSaas.Domain.Entities;
 using CrmSaas.Infrastructure.Persistence;
 using FluentValidation;
@@ -49,35 +51,39 @@ public sealed class ProductCategoriesController(CrmDbContext db) : ControllerBas
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "Administrador,Supervisor")]
-    public async Task<ActionResult<ProductCategoryDto>> Update(Guid id, UpsertProductCategoryDto dto, CancellationToken cancellationToken)
+    public Task<ActionResult<ProductCategoryDto>> Update(Guid id, UpsertProductCategoryDto dto, CancellationToken cancellationToken)
     {
         Validate(dto);
-        var category = await db.CategoriasProducto.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
-            ?? throw new KeyNotFoundException("Categoria no encontrada.");
         var name = NormalizeName(dto.Name);
-        if (await db.CategoriasProducto.AnyAsync(x => x.Id != id && x.Nombre == name, cancellationToken))
+        return db.Database.CreateExecutionStrategy().ExecuteAsync<ActionResult<ProductCategoryDto>>(async token =>
         {
-            throw new ValidationException("Ya existe una categoria con ese nombre.");
-        }
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
+            var category = await db.CategoriasProducto.FirstOrDefaultAsync(x => x.Id == id, token)
+                ?? throw new KeyNotFoundException("Categoria no encontrada.");
+            if (await db.CategoriasProducto.AnyAsync(x => x.Id != id && x.Nombre == name, token))
+                throw new ValidationException("Ya existe una categoria con ese nombre.");
 
-        category.Nombre = name;
-        category.Descripcion = NormalizeOptional(dto.Description);
-        category.CotizarComoPaquete = dto.QuoteAsBundle;
-        category.Activa = dto.Active;
-        await db.SaveChangesAsync(cancellationToken);
-        return Ok(ToDto(category));
+            var previousName = category.Nombre;
+            if (!string.Equals(previousName, name, StringComparison.Ordinal))
+                await db.Productos.Where(product => product.Categoria == previousName)
+                    .ExecuteUpdateAsync(update => update.SetProperty(product => product.Categoria, name), token);
+            category.Nombre = name;
+            category.Descripcion = NormalizeOptional(dto.Description);
+            category.CotizarComoPaquete = dto.QuoteAsBundle;
+            category.Activa = dto.Active;
+            await db.SaveChangesAsync(token);
+            await transaction.CommitAsync(token);
+            return Ok(ToDto(category));
+        }, cancellationToken);
     }
 
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = "Administrador,Supervisor")]
-    public async Task<ActionResult<ProductCategoryDto>> Delete(Guid id, CancellationToken cancellationToken)
-    {
-        var category = await db.CategoriasProducto.FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
-            ?? throw new KeyNotFoundException("Categoria no encontrada.");
-        category.Activa = false;
-        await db.SaveChangesAsync(cancellationToken);
-        return Ok(ToDto(category));
-    }
+    public Task<IActionResult> Delete(Guid id, CancellationToken ct) =>
+        SettingsRecordDeletion.DeleteAsync(db, db.CategoriasProducto, id, "la categoría", async (category, token) =>
+            await db.Productos.AnyAsync(product => product.Categoria == category.Nombre, token)
+                ? "tiene productos asociados, incluidos los inactivos" : null, ct);
 
     private static ProductCategoryDto ToDto(CategoriaProducto category) => new(
         category.Id,

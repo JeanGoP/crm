@@ -1,4 +1,5 @@
 using CrmSaas.Application.DTOs;
+using CrmSaas.Api.Services;
 using CrmSaas.Domain.Entities;
 using CrmSaas.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -120,6 +121,36 @@ public sealed class SalesPointsController(CrmDbContext db) : ControllerBase
             return Ok(ToDto(updated));
         });
     }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = "Administrador,Supervisor")]
+    public Task<IActionResult> Delete(Guid id, CancellationToken ct) =>
+        SettingsRecordDeletion.DeleteAsync(db, db.PuntosVenta, id, "la sede", async (point, token) =>
+        {
+            if (await db.Cotizaciones.AnyAsync(x => x.PuntoVentaId == id
+                || (x.PuntoVentaId == null && x.NombreSede == point.Nombre)
+                || db.TasasPuntosVenta.Any(rate => rate.PuntoVentaId == id && rate.Id == x.TasaPuntoVentaId), token))
+                return "tiene cotizaciones asociadas";
+            // Legacy/direct applications retain the point of sale by name in the form rather than by ID.
+            if (await db.SolicitudesCredito.FromSqlInterpolated($"""
+                SELECT * FROM dbo.SolicitudesCredito
+                WHERE JSON_VALUE(CASE WHEN ISJSON(FormDetailsJson) = 1 THEN FormDetailsJson END, '$.SalesPoint') = {point.Nombre}
+                """).AnyAsync(token))
+                return "tiene solicitudes de crédito asociadas";
+            if (await db.InventarioComercial.AnyAsync(x => x.PuntoVentaId == id, token))
+                return "tiene registros de inventario asociados";
+            if (await db.Tramites.AnyAsync(x => x.PuntoVentaId == id, token))
+                return "tiene trámites asociados";
+            if (await db.Usuarios.AnyAsync(x => x.PuntoVentaId == id, token)
+                || await db.UsuariosSedesSupervisadas.AnyAsync(x => x.PuntoVentaId == id, token))
+                return "tiene usuarios o supervisores asignados";
+            if (await db.ProductoPreciosSede.AnyAsync(x => x.PuntoVentaId == id, token))
+                return "tiene precios por sede configurados";
+            if (await db.Promociones.AnyAsync(x => x.PuntoVentaId == id, token)
+                || await db.PromocionesPuntosVenta.AnyAsync(x => x.PuntoVentaId == id, token))
+                return "tiene promociones asociadas";
+            return null;
+        }, ct);
 
     private static void Apply(PuntoVenta entity, UpsertSalesPointDto dto, string code, IReadOnlyCollection<UpsertSalesPointRateDto> rates)
     {

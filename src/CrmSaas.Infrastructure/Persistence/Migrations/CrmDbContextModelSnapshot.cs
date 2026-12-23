@@ -778,6 +778,9 @@ namespace CrmSaas.Infrastructure.Persistence.Migrations
                     b.Property<string>("AlternativasPlazoJson")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("CargosDetallados")
+                        .HasColumnType("bit");
+
                     b.Property<string>("CodigoBodegaInventario")
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
@@ -906,6 +909,54 @@ namespace CrmSaas.Infrastructure.Persistence.Migrations
                     b.HasIndex("EmpresaId", "CotizacionId");
 
                     b.ToTable("CotizacionItems", (string)null);
+                });
+
+            modelBuilder.Entity("CrmSaas.Domain.Entities.CotizacionItemConcepto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ConceptoCotizacionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CotizacionItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("FechaActualizacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UsuarioActualizacion")
+                        .HasMaxLength(180)
+                        .HasColumnType("nvarchar(180)");
+
+                    b.Property<string>("UsuarioCreacion")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("nvarchar(180)");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConceptoCotizacionId");
+
+                    b.HasIndex("EmpresaId");
+
+                    b.HasIndex("CotizacionItemId", "ConceptoCotizacionId")
+                        .IsUnique();
+
+                    b.HasIndex("EmpresaId", "ConceptoCotizacionId");
+
+                    b.ToTable("CotizacionItemConceptos", (string)null);
                 });
 
             modelBuilder.Entity("CrmSaas.Domain.Entities.DetalleOrdenRecaudo", b =>
@@ -1180,6 +1231,9 @@ namespace CrmSaas.Infrastructure.Persistence.Migrations
                     b.Property<string>("BaseDatosInventarioExterno")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<bool>("ConceptosCotizacionInicializados")
+                        .HasColumnType("bit");
 
                     b.Property<string>("DominioPersonalizado")
                         .HasColumnType("nvarchar(max)");
@@ -3316,6 +3370,25 @@ namespace CrmSaas.Infrastructure.Persistence.Migrations
                     b.Navigation("Promocion");
                 });
 
+            modelBuilder.Entity("CrmSaas.Domain.Entities.CotizacionItemConcepto", b =>
+                {
+                    b.HasOne("CrmSaas.Domain.Entities.ConceptoCotizacion", "ConceptoCotizacion")
+                        .WithMany()
+                        .HasForeignKey("ConceptoCotizacionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CrmSaas.Domain.Entities.CotizacionItem", "CotizacionItem")
+                        .WithMany("Conceptos")
+                        .HasForeignKey("CotizacionItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ConceptoCotizacion");
+
+                    b.Navigation("CotizacionItem");
+                });
+
             modelBuilder.Entity("CrmSaas.Domain.Entities.DetalleOrdenRecaudo", b =>
                 {
                     b.HasOne("CrmSaas.Domain.Entities.OrdenRecaudo", "OrdenRecaudo")
@@ -3732,6 +3805,11 @@ namespace CrmSaas.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CrmSaas.Domain.Entities.Cotizacion", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("CrmSaas.Domain.Entities.CotizacionItem", b =>
+                {
+                    b.Navigation("Conceptos");
                 });
 
             modelBuilder.Entity("CrmSaas.Domain.Entities.OrdenRecaudo", b =>
